@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高雄蔬菜行情自動分析儀</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 精緻比例與細節優化 */
+        .custom-container {
+            max-width: 1000px; /* 縮小最大寬度，比照截圖比例 */
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header-icon {
+            width: 28px;
+            height: 28px;
+            object-fit: contain;
+        }
+        .card-shadow {
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body class="bg-[#f8fafc]">
+
+    <div class="custom-container">
+        
+       <header class="mb-6 flex justify-between items-center bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+            <div class="flex items-center gap-3">
+                 
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800">📊高雄市蔬菜交易行情分析</h1>
+                    <p class="text-sm text-slate-500 mt-1">
+                        實時監控 (每 1 分鐘自動更新) | 資料來源：農業部
+                    </p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div id="changeBadge" class="px-3 py-1.5 rounded-lg text-sm font-bold hidden shadow-sm"></div>
+                
+                <div id="statusBadge" class="px-3 py-1.5 rounded-lg text-xs font-bold shadow-inner bg-green-50 text-green-700">
+                    ✅ 數據已更新
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-5 mb-6">
+            <div class="lg:col-span-1">
+                <div class="bg-white p-5 rounded-xl card-shadow border border-slate-200">
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">選擇作物</label>
+                    <select id="cropSelect" class="w-full border border-slate-300 rounded-lg p-2 mb-4 text-sm focus:ring-2 focus:ring-slate-800 outline-none mb-6">
+                        <option value="玉米-甜軟殼">玉米</option>
+                        <option value="豌豆-甜豌豆">豌豆</option>
+                        <option value="甜椒-彩色種">甜椒</option>
+                        <option value="芫荽">香菜</option>
+                        <option value="南瓜-圓形">南瓜</option>
+                        <option value="冬瓜-白皮">冬瓜</option>
+                        <option value="南瓜-青如意">櫛瓜</option>
+                        <option value="胡瓜-黑刺">黃瓜</option>
+                        <option value="芹菜-西洋芹菜">芹菜</option>
+                        <option value="油菜">油菜</option>
+                        <option value="甘藍-初秋">高麗菜</option>
+                        <option value="青江白菜-小梗">青江菜</option>
+                        <option value="蕹菜-小葉">空心菜</option>
+                        <option value="小白菜-蚵仔白">小白菜</option>
+                        <option value="花椰菜-青梗">青花椰菜</option>
+                        <option value="胡蘿蔔-清洗">胡蘿蔔</option>
+                        <option value="蘿蔔-矸仔">白蘿蔔</option>
+                        <option value="金絲菇-金針菇">金針菇</option>
+                        <option value="花椰菜-白梗">白花椰菜(高雄市場暫無)</option>
+                       
+                    </select>
+                    <button id="btnFetch" onclick="updateAndSetTimer()" class="w-full bg-slate-800 hover:bg-slate-700 text-white font-bold py-4 rounded-lg text-sm transition shadow-md flex items-center justify-center gap-2 mb-6">
+                        <span>立即更新</span>
+                        <div id="timer" class="text-[10px] text-slate-400"></div>
+                    </button>
+
+<a href="index.html" class="w-full flex items-center justify-center bg-[#1e293b] hover:bg-[#334155] text-white py-4 rounded-xl font-bold transition-all shadow-md active:scale-95 mb-6">
+    <i class="fa-solid fa-house mr-2"></i> 返回 AI 辨識主頁
+</a>                </div>
+            </div>
+
+            <div class="lg:col-span-3">
+                <div class="bg-white p-4 rounded-xl card-shadow border border-slate-200 h-[350px]">
+                    <canvas id="trendChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-xl card-shadow overflow-hidden border border-slate-200">
+            <table class="min-w-full text-sm">
+                <thead class="bg-[#1e293b] text-white">
+                    <tr>
+                        <th class="px-5 py-3 text-left font-medium">交易日期</th>
+                        <th class="px-5 py-3 text-left font-medium">詳細品種</th>
+                        <th class="px-5 py-3 text-left font-medium">平均價 (元)</th>
+                    </tr>
+                </thead>
+                <tbody id="resultBody" class="divide-y divide-slate-100 bg-white">
+                    </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // 讀取 URL 參數並自動查詢
+        const urlParams = new URLSearchParams(window.location.search);
+        const cropParam = urlParams.get('crop');
+        if (cropParam) {
+            // 遍歷 select 的 options，比對 text
+            const select = document.getElementById('cropSelect');
+            for (let option of select.options) {
+                if (option.text === cropParam) {
+                    select.value = option.value;
+                    // 立即觸發查詢
+                    setTimeout(() => updateAndSetTimer(), 100); // 延遲一點確保 DOM 載入
+                    break;
+                }
+            }
+        }
+
+        let chartInstance = null;
+        let updateInterval; 
+        let countdown = 60; 
+
+        async function updateAndSetTimer() {
+            await fetchData();
+            resetTimer();
+        }
+
+        async function fetchData() {
+            const crop = document.getElementById('cropSelect').value;
+            const resultBody = document.getElementById('resultBody');
+            const statusBadge = document.getElementById('statusBadge');
+            const changeBadge = document.getElementById('changeBadge');
+            
+            statusBadge.innerHTML = "⏳ 正在抓取數據...";
+            statusBadge.className = "px-3 py-1.5 rounded-lg text-xs font-bold shadow-inner bg-yellow-50 text-yellow-700";
+            
+            const today = new Date();
+            const past = new Date();
+            past.setDate(today.getDate() -11);
+
+            const fmt = (d) => `${d.getFullYear() - 1911}.${(d.getMonth()+1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')}`;
+            const url = `https://data.moa.gov.tw/Service/OpenData/FromM/FarmTransData.aspx?StartDate=${fmt(past)}&EndDate=${fmt(today)}&Crop=${encodeURIComponent(crop)}`;
+
+            try {
+                const res = await fetch(url);
+                const json = await res.json();
+
+                // 過濾高雄有效資料 (排除交易量為 0 的休市資料)
+                // 修改後的邏輯：增加品種名稱的精確過濾
+const khData = json.filter(i => 
+    i.市場名稱 && 
+    i.市場名稱.includes('高雄') && 
+    i.作物名稱.trim() === crop && // 確保名稱完全等於 "甜椒-彩色種"
+    parseFloat(i.交易量) > 0
+).sort((a, b) => a.交易日期.localeCompare(b.交易日期));
+
+                if (khData.length === 0) {
+                    statusBadge.innerHTML = "❌ 暫無成交資料";
+                    statusBadge.className = "px-3 py-1.5 rounded-lg text-xs font-bold shadow-inner bg-red-50 text-red-700";
+                    changeBadge.classList.add('hidden');
+                    return;
+                }
+
+                const labels = [...new Set(khData.map(i => i.交易日期))];
+                const values = labels.map(label => {
+                    const daily = khData.filter(i => i.交易日期 === label);
+                    const sum = daily.reduce((a, b) => a + parseFloat(b.平均價), 0);
+                    return (sum / daily.length).toFixed(2); 
+                });
+
+                // --- 計算漲跌幅功能 ---
+                if (values.length >= 2) {
+                    const latestPrice = parseFloat(values[values.length - 1]);
+                    const prevPrice = parseFloat(values[values.length - 2]);
+                    const diffPercent = (((latestPrice - prevPrice) / prevPrice) * 100).toFixed(1);
+                    
+                    changeBadge.classList.remove('hidden', 'bg-red-50', 'text-red-600', 'bg-green-50', 'text-green-600');
+                    if (diffPercent > 0) {
+                        changeBadge.innerHTML = `▲ 漲 ${diffPercent}%`;
+                        changeBadge.classList.add('bg-red-50', 'text-red-600');
+                    } else if (diffPercent < 0) {
+                        changeBadge.innerHTML = `▼ 跌 ${Math.abs(diffPercent)}%`;
+                        changeBadge.classList.add('bg-green-50', 'text-green-700');
+                    } else {
+                        changeBadge.innerHTML = `─ 持平`;
+                        changeBadge.classList.add('bg-gray-50', 'text-gray-600');
+                    }
+                } else {
+                    changeBadge.classList.add('hidden');
+                }
+
+                renderChart(labels, values, crop);
+
+                resultBody.innerHTML = [...khData].reverse().map(i => `
+                    <tr class="hover:bg-slate-50 transition">
+                        <td class="px-5 py-3 text-slate-500">${i.交易日期}</td>
+                        <td class="px-5 py-3 text-slate-700">${i.作物名稱}</td>
+                        <td class="px-5 py-3 font-semibold text-green-600">${parseFloat(i.平均價).toFixed(2)}</td>
+                    </tr>
+                `).join('');
+
+                const now = new Date();
+                statusBadge.innerHTML = `✅ ${now.getHours()}:${now.getMinutes().toString().padStart(2,'0')} 數據更新`;
+                statusBadge.className = "px-3 py-1.5 rounded-lg text-xs font-bold shadow-inner bg-green-50 text-green-700";
+
+            } catch (e) {
+                statusBadge.innerHTML = "⚠️ 連線失敗 (CORS)";
+                statusBadge.className = "px-3 py-1.5 rounded-lg text-xs font-bold shadow-inner bg-red-50 text-red-700";
+            }
+        }
+
+        function renderChart(labels, values, name) {
+            const ctx = document.getElementById('trendChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `${name} 平均價`,
+                        data: values,
+                        borderColor: '#10b981', 
+                        backgroundColor: 'rgba(16, 185, 129, 0.05)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4,
+                        pointBackgroundColor: '#059669'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    // --- 新增動畫效果設定 ---
+                    animations: {
+                        tension: {
+                            duration: 1000,
+                            easing: 'linear',
+                            from: 1,
+                            to: 0.4,
+                            loop: false
+                        },
+                        radius: { // 圓點彈跳效果
+                            duration: 400,
+                            easing: 'easeInOutQuad',
+                            from: 0,
+                            to: 4
+                        }
+
+                    },
+                    transitions: {
+                        active: {
+                            animation: { duration: 400 }
+                        }
+                    },
+                    animation: {
+                        x: {
+                            type: 'number',
+                            easing: 'easeOutQuart',
+                            duration: 1000,
+                            from: NaN, // 線條從左向右展開
+                            delay(ctx) {
+                                if (ctx.type !== 'data' || ctx.xStarted) return 0;
+                                ctx.xStarted = true;
+                                return ctx.index * 35; // 每個點之間有微小延遲，增加節奏感
+                            }
+                        },
+                        y: {
+                            type: 'number',
+                            easing: 'easeOutQuart',
+                            duration: 1000,
+                            from: ctx => ctx.chart.scales.y.getPixelForValue(0) // 從軸底向上升起
+                        }
+                    },
+                    // -----------------------
+                    plugins: { legend: { display: false } },
+                    scales: { 
+                        y: { 
+                            ticks: { 
+                                callback: function(value) {
+                                    return '$' + parseFloat(value).toFixed(1);
+                                }
+                            }
+                        } 
+                    }
+                }
+            });
+        }
+        function resetTimer() {
+            if (updateInterval) clearInterval(updateInterval); 
+            countdown = 60; 
+            updateCountdown(); 
+            updateInterval = setInterval(() => {
+                countdown--;
+                if (countdown <= 0) {
+                    updateAndSetTimer(); 
+                } else {
+                    updateCountdown();
+                }
+            }, 1000); 
+        }
+
+        function updateCountdown() {
+            document.getElementById('timer').innerText = `(${countdown}s 後更新)`;
+        }
+
+        window.onload = function() {
+            updateAndSetTimer(); 
+        };
+    </script>
+</body>
+</html>

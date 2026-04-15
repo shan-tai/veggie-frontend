@@ -1,0 +1,2034 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+        content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>蔬菜 AI 辨識 - 專業版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+
+
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap"
+        rel="stylesheet">
+
+    <style>
+        /* 基礎設定 */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        .page-container {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100dvh;
+            flex-direction: column;
+            background: #f3f4f6;
+            z-index: 10;
+        }
+
+        .page-container.active {
+            display: flex;
+            animation: fadeIn 0.2s ease-out;
+        }
+
+        .scrollable-content {
+            flex: 1;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 80px;
+        }
+
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        .pt-safe {
+            padding-top: env(safe-area-inset-top);
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+            }
+
+            to {
+                opacity: 1;
+            }
+        }
+
+        /* 鈴鐺動畫 */
+        @keyframes bellRing {
+            0% {
+                transform: rotate(0);
+            }
+
+            15% {
+                transform: rotate(25deg);
+            }
+
+            30% {
+                transform: rotate(-25deg);
+            }
+
+            45% {
+                transform: rotate(15deg);
+            }
+
+            60% {
+                transform: rotate(-15deg);
+            }
+
+            75% {
+                transform: rotate(5deg);
+            }
+
+            85% {
+                transform: rotate(-5deg);
+            }
+
+            100% {
+                transform: rotate(0);
+            }
+        }
+
+        .animate-ring {
+            animation: bellRing 0.6s ease-in-out;
+        }
+
+        /* 表單元素樣式 */
+        .input-group {
+            @apply mb-4;
+        }
+
+        .input-label {
+            @apply block text-xs font-bold text-gray-500 mb-2 uppercase;
+        }
+
+        .input-field {
+            @apply w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-green-500 focus:ring-2 focus:ring-green-100 outline-none transition-all text-sm text-gray-700 placeholder-gray-300;
+        }
+    </style>
+</head>
+
+<body class="text-gray-800 antialiased">
+    <!-- 載入中提示 -->
+    <div id="app-loader"
+        class="fixed inset-0 z-[100] bg-white flex flex-col items-center justify-center transition-opacity duration-300">
+        <div class="w-12 h-12 border-4 border-green-100 border-t-green-600 rounded-full animate-spin mb-4"></div>
+        <p class="text-gray-500 text-sm font-medium">正在載入系統...</p>
+    </div>
+
+    <div id="view-login" class="page-container bg-white">
+        <div class="flex-1 flex flex-col justify-center px-8 scrollable-content">
+            <div class="w-full max-w-sm mx-auto text-center">
+                <div
+                    class="w-20 h-20 bg-green-100 rounded-3xl flex items-center justify-center mx-auto mb-6 text-green-600 text-4xl shadow-sm">
+                    <i class="fas fa-leaf"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-gray-900 mb-2" data-i18n="appTitle">蔬菜 AI 辨識</h1>
+                <p class="text-gray-500 text-sm mb-10" data-i18n="appSubtitle">智慧辨識，為您的新鮮生活把關</p>
+
+                <div class="space-y-4">
+                    <input type="email" id="email"
+                        class="w-full px-5 py-4 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-green-500 focus:ring-2 focus:ring-green-100 outline-none transition-all text-sm font-medium"
+                        placeholder="請輸入 Email (可使用虛構信箱)" data-i18n-placeholder="emailPlaceholder">
+                    <input type="password" id="password"
+                        class="w-full px-5 py-4 rounded-xl border border-gray-100 bg-gray-50 focus:bg-white focus:border-green-500 outline-none transition-all text-sm font-medium"
+                        placeholder="請輸入密碼" data-i18n-placeholder="passwordPlaceholder">
+
+                    <button onclick="auth.login()"
+                        class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-green-200 active:scale-95 transition-transform mt-4"
+                        data-i18n="loginBtn">
+                        登入
+                    </button>
+
+                    <button onclick="auth.signUp()"
+                        class="w-full bg-white border border-gray-200 text-gray-700 font-bold py-4 rounded-xl active:bg-gray-50 mt-2">
+                        註冊新帳號
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-home" class="page-container bg-gray-50">
+        <header class="bg-white px-6 py-4 flex justify-between items-center shadow-sm z-20 pt-safe flex-none">
+            <div class="flex items-center gap-3 cursor-pointer active:opacity-70" onclick="router.go('profile')">
+                <img id="home-avatar" src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix"
+                    class="w-10 h-10 rounded-full bg-yellow-100 border border-gray-100 object-cover">
+                <div>
+                    <h2 class="text-xs text-gray-400 font-bold uppercase" data-i18n="welcomeBack">歡迎回來</h2>
+                    <h1 id="home-username" class="text-lg font-bold text-gray-900" data-i18n="userName">使用者名稱</h1>
+                </div>
+            </div>
+
+        </header>
+
+        <div class="scrollable-content px-5 pt-6">
+            <div
+                class="bg-gray-900 rounded-[2rem] p-6 text-white relative overflow-hidden shadow-xl mb-6 aspect-[4/3] flex flex-col justify-end">
+                <img src="https://images.unsplash.com/photo-1540189549336-e6e99c3679fe?w=600&q=80"
+                    class="absolute inset-0 w-full h-full object-cover opacity-60">
+                <div class="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent"></div>
+
+                <div class="relative z-10">
+                    <h2 class="text-2xl font-bold mb-2" data-i18n="scanTitle">辨識<br>蔬菜種類</h2>
+                    <button onclick="router.go('camera')"
+                        class="w-full bg-green-500 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-transform mt-2 shadow-lg shadow-green-500/30">
+                        <i class="fas fa-camera"></i>
+                        <span data-i18n="startScan">開始掃描</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 mb-24">
+                <button onclick="router.go('history')"
+                    class="bg-white p-5 rounded-2xl shadow-sm flex flex-col items-center gap-3 active:bg-gray-50">
+                    <div
+                        class="w-12 h-12 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center text-xl">
+                        <i class="fas fa-history"></i>
+                    </div>
+                    <span class="font-bold text-gray-700 text-sm" data-i18n="history">歷史紀錄</span>
+                </button>
+                <button onclick="router.go('favorites')"
+                    class="bg-white p-5 rounded-2xl shadow-sm flex flex-col items-center gap-3 active:bg-gray-50">
+                    <div
+                        class="w-12 h-12 rounded-full bg-red-100 text-red-500 flex items-center justify-center text-xl">
+                        <i class="fas fa-heart"></i>
+                    </div>
+                    <span class="font-bold text-gray-700 text-sm" data-i18n="favorites">我的收藏</span>
+                </button>
+                <button onclick="router.go('feedback')"
+                    class="bg-white p-5 rounded-2xl shadow-sm flex flex-col items-center gap-3 active:bg-gray-50">
+                    <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-500 flex items-center justify-center"><i
+                            class="fas fa-comment-dots"></i></div>
+                    <span class="font-bold text-gray-700 text-sm" data-i18n="support">意見與支援</span>
+                </button>
+                <a href="Vegetable price find.html#home"
+                    class="flex flex-col items-center justify-center p-4 bg-white rounded-2xl shadow-sm border border-slate-100 hover:bg-slate-50 transition-colors">
+                    <div
+                        class="w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center text-orange-600 mb-2">
+                        <i class="fa-solid fa-chart-line" style="color: rgb(254, 122, 208);"></i>
+                    </div>
+                    <span class="text-sm font-bold text-gray-700">蔬菜行情查詢</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-camera" class="page-container bg-black">
+        <div class="absolute inset-0 bg-black">
+            <video id="camera-feed" class="w-full h-full object-cover transform scale-100" autoplay playsinline
+                muted></video>
+        </div>
+
+        <div class="absolute inset-0 z-10 flex flex-col items-center justify-center pointer-events-none">
+            <div class="relative w-64 h-64 opacity-80">
+                <div
+                    class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white rounded-tl-2xl drop-shadow-md">
+                </div>
+                <div
+                    class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white rounded-tr-2xl drop-shadow-md">
+                </div>
+                <div
+                    class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white rounded-bl-2xl drop-shadow-md">
+                </div>
+                <div
+                    class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white rounded-br-2xl drop-shadow-md">
+                </div>
+            </div>
+        </div>
+
+        <div class="absolute inset-0 z-20 flex flex-col justify-between pt-safe pointer-events-none">
+            <div class="px-4 py-4 pointer-events-auto flex justify-between items-center">
+                <button onclick="router.back()"
+                    class="w-10 h-10 rounded-full bg-black/20 backdrop-blur-md border border-white/10 text-white flex items-center justify-center active:bg-black/40 transition-colors">
+                    <i class="fas fa-arrow-left"></i>
+                </button>
+            </div>
+
+            <div
+                class="pointer-events-auto px-8 pb-10 pt-16 flex items-center justify-between bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+
+                <label
+                    class="w-12 h-12 flex items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 cursor-pointer active:scale-90 transition-transform hover:bg-white/20">
+                    <i class="fas fa-images text-white text-lg"></i>
+                    <input type="file" accept="image/*" class="hidden" onchange="app.handleImage(event)">
+                </label>
+
+                <button onclick="app.takePhoto()"
+                    class="w-20 h-20 rounded-full bg-green-500 flex items-center justify-center shadow-lg shadow-green-500/40 active:scale-90 transition-transform duration-200 border-4 border-white/20">
+                    <i class="fas fa-camera text-white text-3xl"></i>
+                </button>
+
+                <div class="w-12 h-12 flex items-center justify-center"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-profile" class="page-container bg-[#F5F7FA]">
+        <header class="bg-transparent px-4 py-3 flex items-center pt-safe flex-none relative">
+            <button onclick="router.go('home')"
+                class="w-10 h-10 flex items-center justify-center text-gray-600 absolute left-4 z-10"><i
+                    class="fas fa-chevron-left text-lg"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center text-gray-800" data-i18n="profile">個人檔案</h1>
+        </header>
+
+        <div class="scrollable-content pt-2">
+            <div class="flex flex-col items-center mb-8">
+                <div class="relative mb-3">
+                    <div
+                        class="w-24 h-24 rounded-full bg-[#F3EFE0] flex items-center justify-center overflow-hidden border-4 border-white shadow-sm">
+                        <img id="profile-avatar" src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix"
+                            class="w-full h-full object-cover">
+                    </div>
+                </div>
+                <h2 id="profile-name" class="text-xl font-bold text-gray-800" data-i18n="userName">使用者名稱</h2>
+                <p id="profile-email" class="text-sm text-gray-500">user@example.com</p>
+            </div>
+
+            <div class="px-4 mb-2 text-gray-500 font-bold text-sm" data-i18n="accountSettings">帳戶設定</div>
+            <div class="bg-white rounded-2xl overflow-hidden mb-6 mx-4 shadow-sm">
+                <div onclick="router.go('edit-profile')"
+                    class="flex items-center justify-between p-4 border-b border-gray-50 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mr-3 text-gray-500">
+                            <i class="far fa-user"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="editProfile">編輯個人資料</span>
+                    </div>
+                    <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                </div>
+                <div onclick="router.go('change-password')"
+                    class="flex items-center justify-between p-4 border-b border-gray-50 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center mr-3 text-blue-500">
+                            <i class="fas fa-lock"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="changePassword">更改密碼</span>
+                    </div>
+                    <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                </div>
+
+            </div>
+
+            <div class="px-4 mb-2 text-gray-500 font-bold text-sm" data-i18n="appSettings">應用程式設定</div>
+            <div class="bg-white rounded-2xl overflow-hidden mb-6 mx-4 shadow-sm">
+
+                <div onclick="router.go('language')"
+                    class="flex items-center justify-between p-4 border-b border-gray-50 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-[#F0F5EE] flex items-center justify-center mr-3 text-[#7CAA68]">
+                            <i class="fas fa-globe"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="language">語言選擇</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="current-lang-text" class="text-xs text-gray-400 font-bold">繁體中文</span>
+                        <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="px-4 mb-2 text-gray-500 font-bold text-sm" data-i18n="supportHelp">支援與協助</div>
+            <div class="bg-white rounded-2xl overflow-hidden mb-8 mx-4 shadow-sm">
+                <div onclick="router.go('faq')"
+                    class="flex items-center justify-between p-4 border-b border-gray-50 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mr-3 text-gray-500">
+                            <i class="far fa-question-circle"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="faq">常見問題</span>
+                    </div>
+                    <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                </div>
+                <div onclick="router.go('contact')"
+                    class="flex items-center justify-between p-4 border-b border-gray-50 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mr-3 text-gray-500">
+                            <i class="fas fa-headset"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="contactUs">聯絡我們</span>
+                    </div>
+                    <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                </div>
+                <div onclick="router.go('about')"
+                    class="flex items-center justify-between p-4 active:bg-gray-50 cursor-pointer">
+                    <div class="flex items-center">
+                        <div
+                            class="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center mr-3 text-gray-500">
+                            <i class="fas fa-info-circle"></i>
+                        </div>
+                        <span class="font-bold text-gray-700 text-sm" data-i18n="aboutUs">關於我們</span>
+                    </div>
+                    <i class="fas fa-chevron-right text-gray-400 text-xs"></i>
+                </div>
+            </div>
+
+            <div class="px-4 pb-8">
+                <button onclick="auth.logout()"
+                    class="w-full bg-green-600 text-white font-bold py-4 rounded-xl active:scale-95 transition-transform"
+                    data-i18n="logout">
+                    登出帳戶
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-edit-profile" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="editProfile">編輯資料</h1>
+        </header>
+        <div class="scrollable-content p-6">
+            <div class="flex justify-center mb-8">
+                <div class="relative">
+                    <img id="edit-avatar-preview" src="https://api.dicebear.com/7.x/notionists/svg?seed=Felix"
+                        class="w-24 h-24 rounded-full bg-gray-100 border-4 border-white shadow-md object-cover">
+                    <div onclick="document.getElementById('avatar-upload').click()"
+                        class="absolute bottom-0 right-0 bg-green-500 text-white w-8 h-8 rounded-full flex items-center justify-center border-2 border-white cursor-pointer hover:bg-green-600 active:scale-90 transition-transform">
+                        <i class="fas fa-camera text-xs"></i>
+                    </div>
+                    <input type="file" id="avatar-upload" class="hidden" accept="image/*"
+                        onchange="app.handleAvatarUpload(event)">
+                </div>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="input-label" data-i18n="displayName">顯示名稱</label>
+                    <input id="input-name" type="text" class="input-field text-gray-600" value="使用者名稱"
+                        placeholder="請輸入顯示名稱">
+                </div>
+                <div>
+                    <label class="input-label" data-i18n="email">電子郵件</label>
+                    <input id="input-email" type="email" class="input-field text-gray-600" value="user@example.com"
+                        placeholder="請輸入電子郵件">
+                </div>
+                <div>
+                    <label class="input-label" data-i18n="phone">手機號碼</label>
+                    <input id="input-phone" type="tel" class="input-field text-gray-600" value="" placeholder="請輸入手機號碼">
+                </div>
+            </div>
+        </div>
+        <div class="p-6 pb-safe bg-white border-t border-gray-100">
+            <button onclick="app.saveProfile()"
+                class="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-green-200 active:scale-95 transition-transform"
+                data-i18n="saveChanges">儲存變更</button>
+        </div>
+    </div>
+
+    <div id="view-change-password" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="changePassword">更改密碼</h1>
+        </header>
+        <div class="scrollable-content p-6">
+            <div class="space-y-4">
+                <div>
+                    <label class="input-label" data-i18n="currentPassword">目前密碼</label>
+                    <input id="pwd-current" type="password" class="input-field" placeholder="••••••••">
+                </div>
+                <div>
+                    <label class="input-label" data-i18n="newPassword">新密碼</label>
+                    <input id="pwd-new" type="password" class="input-field" placeholder="••••••••">
+                </div>
+                <div>
+                    <label class="input-label" data-i18n="confirmPassword">確認新密碼</label>
+                    <input id="pwd-confirm" type="password" class="input-field" placeholder="••••••••">
+                </div>
+                <div id="pwd-error" class="text-red-500 text-xs font-bold hidden"></div>
+            </div>
+        </div>
+        <div class="p-6 pb-safe bg-white border-t border-gray-100">
+            <button onclick="app.savePassword()"
+                class="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-green-200 active:scale-95 transition-transform"
+                data-i18n="updatePassword">更新密碼</button>
+        </div>
+    </div>
+
+    <div id="view-payment" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="paymentMethods">付款方式</h1>
+        </header>
+        <div class="scrollable-content p-6 space-y-4">
+            <div
+                class="w-full aspect-[1.6] bg-gradient-to-br from-gray-800 to-gray-900 rounded-2xl p-6 text-white flex flex-col justify-between shadow-xl relative overflow-hidden">
+                <div class="absolute w-64 h-64 bg-white/5 rounded-full -top-10 -right-10"></div>
+                <div class="flex justify-between items-start z-10">
+                    <i class="fab fa-cc-visa text-4xl opacity-80"></i>
+                    <i class="fas fa-wifi rotate-90 opacity-50"></i>
+                </div>
+                <div class="z-10">
+                    <div class="text-xl font-mono tracking-widest mb-2">**** **** **** 4242</div>
+                    <div class="flex justify-between items-end">
+                        <div>
+                            <div class="text-[10px] text-gray-400 uppercase">Card Holder</div>
+                            <div class="font-bold text-sm tracking-wide">VEGETABLE LOVER</div>
+                        </div>
+                        <div class="text-sm font-mono">12/25</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between p-4 border border-gray-100 rounded-xl bg-gray-50">
+                <div class="flex items-center gap-3">
+                    <i class="fab fa-apple text-xl text-gray-800"></i>
+                    <div>
+                        <div class="font-bold text-gray-800 text-sm">Apple Pay</div>
+                        <div class="text-xs text-gray-500" data-i18n="defaultPayment">預設付款方式</div>
+                    </div>
+                </div>
+                <i class="fas fa-check text-green-500"></i>
+            </div>
+
+            <button
+                class="w-full py-4 border-2 border-dashed border-gray-200 rounded-xl text-gray-400 font-bold text-sm flex items-center justify-center gap-2 active:bg-gray-50 transition-colors">
+                <i class="fas fa-plus"></i> <span data-i18n="addCard">新增信用卡</span>
+            </button>
+        </div>
+    </div>
+
+    <div id="view-language" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="language">語言選擇</h1>
+        </header>
+        <div class="scrollable-content">
+            <div onclick="app.setLang('zh')"
+                class="flex items-center justify-between p-5 border-b border-gray-50 cursor-pointer active:bg-gray-50">
+                <span class="font-bold text-gray-800">繁體中文 (台灣)</span>
+                <i id="lang-check-zh" class="fas fa-check text-green-500"></i>
+            </div>
+            <div onclick="app.setLang('en')"
+                class="flex items-center justify-between p-5 border-b border-gray-50 cursor-pointer active:bg-gray-50">
+                <span class="font-bold text-gray-800">English</span>
+                <i id="lang-check-en" class="fas fa-check text-green-500 hidden"></i>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-faq" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="faq">常見問題</h1>
+        </header>
+        <div class="scrollable-content p-6 space-y-4">
+            <details class="group bg-gray-50 rounded-xl p-4 cursor-pointer">
+                <summary class="font-bold text-gray-800 flex justify-between items-center list-none">
+                    <span data-i18n="faq1_q">如何提高辨識準確度？</span>
+                    <i class="fas fa-chevron-down text-gray-400 group-open:rotate-180 transition-transform"></i>
+                </summary>
+                <div class="text-sm text-gray-500 mt-3 leading-relaxed" data-i18n="faq1_a">
+                    請確保拍攝環境光線充足，並將鏡頭對準蔬菜主體。背景盡量保持單純，避免雜亂物品干擾 AI 判斷。
+                </div>
+            </details>
+            <details class="group bg-gray-50 rounded-xl p-4 cursor-pointer">
+                <summary class="font-bold text-gray-800 flex justify-between items-center list-none">
+                    <span data-i18n="faq2_q">支援哪些蔬菜種類？</span>
+                    <i class="fas fa-chevron-down text-gray-400 group-open:rotate-180 transition-transform"></i>
+                </summary>
+                <div class="text-sm text-gray-500 mt-3 leading-relaxed" data-i18n="faq2_a">
+                    目前支援超過 50 種台灣常見蔬菜，包含高麗菜、地瓜葉、番茄、花椰菜等。我們會持續透過更新增加辨識資料庫。
+                </div>
+            </details>
+            <details class="group bg-gray-50 rounded-xl p-4 cursor-pointer">
+                <summary class="font-bold text-gray-800 flex justify-between items-center list-none">
+                    <span data-i18n="faq3_q">如何刪除歷史紀錄？</span>
+                    <i class="fas fa-chevron-down text-gray-400 group-open:rotate-180 transition-transform"></i>
+                </summary>
+                <div class="text-sm text-gray-500 mt-3 leading-relaxed" data-i18n="faq3_a">
+                    目前系統會自動保存最近 100 筆紀錄。手動刪除功能將在下一個版本中推出。
+                </div>
+            </details>
+        </div>
+    </div>
+
+    <div id="view-contact" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="contactUs">聯絡我們</h1>
+        </header>
+        <div class="scrollable-content p-6">
+            <p class="text-sm text-gray-500 mb-6" data-i18n="contactText">有任何商業合作或建議，歡迎透過以下表單聯繫我們。</p>
+            <div class="space-y-4">
+                <div>
+                    <label class="input-label" data-i18n="subject">主旨</label>
+                    <input type="text" class="input-field" placeholder="">
+                </div>
+                <div>
+                    <label class="input-label" data-i18n="content">內容</label>
+                    <textarea
+                        class="w-full px-4 py-3 rounded-xl border border-gray-200 bg-white focus:border-green-500 outline-none h-40 text-sm resize-none"
+                        placeholder="..."></textarea>
+                </div>
+                <button onclick="alert('訊息已發送！我們會盡快回覆您。'); router.back()"
+                    class="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg shadow-green-200 active:scale-95 transition-transform"
+                    data-i18n="sendMessage">
+                    發送訊息
+                </button>
+            </div>
+
+            <div class="mt-8 pt-8 border-t border-gray-100 text-center">
+                <p class="text-xs text-gray-400 font-bold mb-2" data-i18n="orVia">或是透過以下方式</p>
+                <div class="flex justify-center gap-4 text-2xl text-gray-400">
+                    <a href="https://github.com/shan-tai/teamwork/blob/main/README.md" target="_blank"
+                        class="hover:text-black transition-colors"><i class="fab fa-github"></i></a>
+                    <!-- Kept icons for decoration, wrapped in dummy or same link -->
+                    <a href="https://github.com/shan-tai/teamwork/blob/main/README.md" target="_blank"
+                        class="hover:text-blue-600 transition-colors"><i class="fab fa-facebook"></i></a>
+                    <a href="https://github.com/shan-tai/teamwork/blob/main/README.md" target="_blank"
+                        class="hover:text-green-500 transition-colors"><i class="fab fa-line"></i></a>
+                    <a href="https://github.com/shan-tai/teamwork/blob/main/README.md" target="_blank"
+                        class="hover:text-pink-500 transition-colors"><i class="fab fa-instagram"></i></a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="view-about" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="aboutUs">關於我們</h1>
+        </header>
+        <div class="scrollable-content p-8 flex flex-col items-center text-center">
+            <div
+                class="w-24 h-24 bg-green-100 rounded-3xl flex items-center justify-center text-green-600 text-4xl mb-6 shadow-sm">
+                <i class="fas fa-leaf"></i>
+            </div>
+            <h2 class="text-2xl font-bold text-gray-900 mb-2">Vegetable AI</h2>
+            <p class="text-sm text-gray-500 font-mono mb-8">v 2.0.1 (Pro)</p>
+
+            <div class="text-left text-gray-600 text-sm leading-7 space-y-4">
+                <p data-i18n="aboutText1">Vegetable AI 致力於透過人工智慧技術，拉近人與食材的距離。我們的團隊由熱愛料理的工程師與營養師組成。</p>
+                <p data-i18n="aboutText2">透過先進的影像辨識模型，我們希望能幫助使用者快速了解眼前的食材，並提供實用的烹飪建議與營養資訊。</p>
+            </div>
+
+            <div class="mt-auto pt-10 text-xs text-gray-300">
+                &copy; 2024 Vegetable AI Inc. All rights reserved.
+            </div>
+        </div>
+    </div>
+
+    <div id="view-identify" class="page-container bg-black">
+        <div class="absolute top-0 left-0 right-0 p-4 pt-safe z-20 flex justify-between text-white">
+            <button onclick="router.back()"
+                class="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center"><i
+                    class="fas fa-arrow-left"></i></button>
+            <button onclick="app.toggleDemo()"
+                class="w-10 h-10 rounded-full bg-black/40 backdrop-blur flex items-center justify-center"><i
+                    class="fas fa-magic text-white/50"></i></button>
+        </div>
+
+        <div class="flex-1 relative flex items-center justify-center bg-gray-900">
+            <img id="preview-img" class="max-w-full max-h-full object-contain">
+            <div id="scanner" class="absolute inset-0 hidden pointer-events-none">
+                <div class="absolute bottom-20 left-0 right-0 text-center text-white/80 font-mono text-sm"
+                    data-i18n="scanning">掃描中...</div>
+            </div>
+        </div>
+
+        <div id="result-sheet"
+            class="absolute bottom-0 left-0 right-0 bg-white rounded-t-[2rem] p-6 pb-10 transform translate-y-full transition-transform duration-300 z-30 shadow-2xl">
+            <div class="w-12 h-1 bg-gray-200 rounded-full mx-auto mb-6"></div>
+            <div class="flex gap-4 mb-6">
+                <img id="res-thumb" class="w-20 h-20 rounded-xl object-cover bg-gray-100">
+                <div class="flex-1 justify-center flex flex-col">
+                    <h2 id="res-name" class="text-2xl font-bold text-gray-900">---</h2>
+                    <p id="res-desc" class="text-sm text-gray-500 line-clamp-2">...</p>
+                </div>
+            </div>
+            <div class="mb-6">
+                <div class="flex justify-between text-xs font-bold mb-2">
+                    <span class="text-gray-400" data-i18n="confidence">辨識信心</span>
+                    <span id="res-prob" class="text-green-600 flex items-center gap-1">0%</span>
+                </div>
+                <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
+                    <div id="res-bar" class="h-full bg-green-500 w-0 transition-all duration-1000"></div>
+                </div>
+            </div>
+            <button onclick="router.go('details')"
+                class="w-full bg-green-600 text-white font-bold py-4 rounded-xl active:scale-95 transition-transform shadow-lg shadow-green-200"
+                data-i18n="viewDetails">
+                查看詳細資料
+            </button>
+        </div>
+    </div>
+
+    <div id="view-details" class="page-container bg-white">
+        <div class="relative h-72 flex-none bg-gray-100">
+            <img id="det-img" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent"></div>
+            <div class="absolute top-0 left-0 right-0 p-4 pt-safe flex justify-between">
+                <button onclick="router.back()"
+                    class="w-10 h-10 rounded-full bg-white/20 backdrop-blur text-white flex items-center justify-center"><i
+                        class="fas fa-arrow-left"></i></button>
+                <button onclick="app.toggleFav()" id="btn-fav"
+                    class="w-10 h-10 rounded-full bg-white/20 backdrop-blur text-white flex items-center justify-center text-xl transition-colors"><i
+                        class="fas fa-heart"></i></button>
+            </div>
+            <div class="absolute bottom-0 left-0 p-6 text-white">
+                <h1 id="det-name" class="text-3xl font-bold mb-1">---</h1>
+                <p id="det-en" class="text-sm opacity-80 font-medium">---</p>
+            </div>
+        </div>
+
+        <div class="scrollable-content -mt-6 rounded-t-[2rem] bg-white relative z-10 px-6 pt-8">
+            <div class="flex border-b border-gray-100 mb-6">
+                <button onclick="app.setTab('info')"
+                    class="tab-btn flex-1 pb-3 text-sm font-bold border-b-2 border-green-500 text-green-600"
+                    data-tab="info" data-i18n="basicInfo">基本資訊</button>
+                <button onclick="app.setTab('recipe')"
+                    class="tab-btn flex-1 pb-3 text-sm font-bold border-b-2 border-transparent text-gray-400"
+                    data-tab="recipe" data-i18n="recipes">相關料理</button>
+            </div>
+
+            <div id="tab-info" class="tab-content space-y-6">
+                <p id="det-desc" class="text-gray-600 leading-relaxed text-sm">---</p>
+
+                <div class="bg-gray-50 p-5 rounded-2xl border border-gray-100">
+                    <div class="flex justify-between items-center mb-2">
+                        <h3 class="font-bold text-gray-900" data-i18n="marketPrice">市場參考價</h3>
+                        <button onclick="app.goToPricePage()" class="text-xs bg-green-100 text-green-600 px-3 py-1 rounded-full font-bold hover:bg-green-200 transition-colors shadow-sm flex items-center gap-1">
+                            <i class="fas fa-search-dollar"></i> 查詢時價
+                        </button>
+                    </div>
+                    <div class="flex items-baseline gap-2">
+                        <span id="det-price" class="text-3xl font-bold text-green-600">---</span>
+                        <span class="text-gray-500 text-xs font-bold" data-i18n="perUnit">/ 台斤 (參考)</span>
+                    </div>
+                </div>
+
+                <div class="bg-green-50 p-4 rounded-xl border border-green-100">
+                    <div class="text-xs text-green-600 font-bold uppercase mb-1" data-i18n="nutrition">營養價值</div>
+                    <div id="det-nutrition" class="font-bold text-gray-800">---</div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-orange-50 p-4 rounded-xl border border-orange-100">
+                        <div class="text-xs text-orange-600 font-bold uppercase mb-1" data-i18n="season">產季</div>
+                        <div id="det-season" class="font-bold text-gray-800">---</div>
+                    </div>
+                    <div class="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                        <div class="text-xs text-blue-600 font-bold uppercase mb-1" data-i18n="calories">熱量 (100g)</div>
+                        <div id="det-cal" class="font-bold text-gray-800">---</div>
+                    </div>
+                </div>
+                <a href="index.html"
+                    class="w-full flex items-center justify-center bg-[#1e293b] hover:bg-[#334155] text-white py-4 rounded-xl font-bold transition-all shadow-md active:scale-95 mb-6">
+                    <i class="fa-solid fa-house mr-2"></i> 返回 AI 辨識主頁
+                </a>
+            </div>
+
+            <div id="tab-recipe" class="tab-content hidden space-y-6">
+                <!-- 挑選建議區 -->
+                <div class="bg-green-50 p-5 rounded-2xl border border-green-100">
+                    <div class="flex items-center gap-2 mb-3">
+                        <i class="fas fa-lightbulb text-green-600 text-lg"></i>
+                        <h3 class="text-lg font-bold text-green-700">AI 專家挑選建議</h3>
+                    </div>
+                    <div id="det-advice" class="text-sm text-gray-700 leading-relaxed mb-3">---</div>
+                    <button id="btn-get-advice" onclick="aiManager.getAdvice()" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 px-4 rounded-lg transition-all active:scale-95 shadow-md">取得建議</button>
+                </div>
+
+                <!-- 選擇烹調方式區 -->
+                <div>
+                    <h3 class="text-sm font-bold text-gray-800 mb-3">想用什麼方式料理？</h3>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="aiManager.getDishes('大火炒', this)" class="py-2.5 px-3 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all shadow-sm">大火炒</button>
+                        <button onclick="aiManager.getDishes('煮湯', this)" class="py-2.5 px-3 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all shadow-sm">煮湯</button>
+                        <button onclick="aiManager.getDishes('酥炸', this)" class="py-2.5 px-3 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all shadow-sm">酥炸</button>
+                        <button onclick="aiManager.getDishes('紅燒/滷', this)" class="py-2.5 px-3 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all shadow-sm">紅燒/滷</button>
+                        <button onclick="aiManager.getDishes('清蒸', this)" class="py-2.5 px-3 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all shadow-sm">清蒸</button>
+                    </div>
+                </div>
+
+                <!-- 動態結果區（預設隱藏） -->
+                <!-- 推薦菜單區 -->
+                <div id="ai-dishes-section" class="hidden">
+                    <h3 class="text-sm font-bold text-gray-800 mb-3">推薦菜單</h3>
+                    <div id="ai-dishes-container" class="flex flex-wrap gap-2"></div>
+                </div>
+
+                <!-- 專屬食譜區 -->
+                <div id="ai-recipe-section" class="hidden bg-blue-50 p-5 rounded-2xl border border-blue-100">
+                    <h3 class="text-sm font-bold text-blue-700 mb-3">完整食譜</h3>
+                    <div id="ai-recipe-content" class="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="h-20"></div>
+    </div>
+    </div>
+
+    <div id="view-history" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none justify-between">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg text-center" data-i18n="history">歷史紀錄</h1>
+            <div class="w-10"></div>
+        </header>
+        <div
+            class="px-4 py-2 flex justify-end items-center gap-2 bg-gray-50 border-b border-gray-100 sticky top-0 z-10">
+            <span class="text-xs text-gray-400 font-bold uppercase" data-i18n="sortBy">排序:</span>
+            <select onchange="app.setSort(this.value)"
+                class="bg-white border border-gray-200 rounded-lg text-xs font-bold px-2 py-1 outline-none text-gray-700">
+                <option value="date" data-i18n="sortDate">時間</option>
+                <option value="name" data-i18n="sortName">名稱</option>
+            </select>
+            <button onclick="app.toggleSortOrder()"
+                class="w-7 h-7 bg-white border border-gray-200 rounded-lg flex items-center justify-center text-gray-500 hover:text-green-600 transition-colors">
+                <i id="sort-icon" class="fas fa-arrow-down text-xs"></i>
+            </button>
+        </div>
+        <div id="history-list" class="scrollable-content p-4 pb-24 space-y-3"></div>
+    </div>
+
+    <div id="view-favorites" class="page-container bg-white">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="favorites">我的收藏</h1>
+        </header>
+        <div id="fav-list" class="scrollable-content p-4 space-y-3"></div>
+    </div>
+
+    <div id="view-feedback" class="page-container bg-gray-50">
+        <header class="bg-white px-4 py-3 border-b border-gray-100 flex items-center pt-safe flex-none shadow-sm">
+            <button onclick="router.back()" class="w-10 h-10 flex items-center justify-center text-gray-600"><i
+                    class="fas fa-arrow-left"></i></button>
+            <h1 class="font-bold text-lg flex-1 text-center pr-10" data-i18n="support">意見回饋</h1>
+        </header>
+        <div class="scrollable-content p-5">
+            <form onsubmit="app.submitFeedback(event)" class="space-y-4">
+                <div class="bg-white p-4 rounded-xl shadow-sm">
+                    <label class="block text-xs font-bold text-gray-500 mb-2" data-i18n="issueTopic">問題主題</label>
+                    <select id="feedback-subject"
+                        class="w-full bg-gray-50 border-none rounded-lg p-3 text-sm font-bold outline-none">
+                        <option data-i18n="topic1">辨識不準確</option>
+                        <option data-i18n="topic2">應用程式錯誤</option>
+                        <option data-i18n="topic3">其他建議</option>
+                    </select>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm">
+                    <label class="block text-xs font-bold text-gray-500 mb-2" data-i18n="details">詳細描述</label>
+                    <textarea id="feedback-content"
+                        class="w-full bg-gray-50 border-none rounded-lg p-3 text-sm h-32 outline-none resize-none"
+                        placeholder="..."></textarea>
+                </div>
+                <button type="submit"
+                    class="w-full bg-green-600 text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform"
+                    data-i18n="send">送出</button>
+            </form>
+        </div>
+    </div>
+
+    <nav id="bottom-nav"
+        class="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-6 py-2 flex justify-between items-center z-50 pb-safe hidden">
+        <button onclick="router.go('home')" class="nav-item active flex flex-col items-center gap-1 text-gray-400 p-2">
+            <i class="fas fa-home text-xl"></i>
+            <span class="text-[10px] font-bold" data-i18n="navHome">首頁</span>
+        </button>
+        <button onclick="router.go('camera')" class="nav-item flex flex-col items-center -mt-8">
+            <div
+                class="w-14 h-14 bg-green-600 rounded-full flex items-center justify-center text-white text-xl shadow-lg shadow-green-200 border-4 border-gray-50 active:scale-90 transition-transform">
+                <i class="fas fa-camera"></i>
+            </div>
+        </button>
+        <button onclick="router.go('favorites')" class="nav-item flex flex-col items-center gap-1 text-gray-400 p-2">
+            <i class="fas fa-heart text-xl"></i>
+            <span class="text-[10px] font-bold" data-i18n="navFav">收藏</span>
+        </button>
+    </nav>
+
+    <script>
+        //對照表
+        const MOA_MAP = {
+            'corn': '玉米-甜軟殼',
+            'bean': '豌豆-甜豌豆',
+            'bell pepper': '甜椒-彩色種',
+            'coriander': '芫荽',
+            'pumpkin': '南瓜-圓形',
+            'pumpkin_cut': '南瓜-圓形',
+            'winter_melon': '冬瓜-白皮',
+            'zucchini': '南瓜-青如意',
+            'cucumber': '胡瓜-黑刺',
+            'Celery': '芹菜-西洋芹菜',
+            'cole': '油菜',
+            'cabbage': '甘藍-初秋',
+            'Qingjiang cuisine': '青江白菜-小梗',
+            'water spinach': '蕹菜-小葉',
+            'pakchoi': '小白菜-蚵仔白',
+            'broccoli': '花椰菜-青梗',
+            'carrot': '胡蘿蔔-清洗',
+            'white_radish': '蘿蔔-矸仔',
+            'enoki mushroom': '金絲菇-金針菇',
+            'broccoli_white': '花椰菜-白梗'
+        };
+        const vegTranslation = { "bean": "豌豆", "bell pepper": "甜椒", "broccoli": "青花椰菜", "broccoli_white": "白花椰菜", "cabbage": "高麗菜", "carrot": "紅蘿蔔", "Celery": "芹菜", "cole": "油菜", "coriander": "香菜", "corn": "玉米", "cucumber": "黃瓜", "enoki mushroom": "金針菇", "pakchoi": "小白菜", "pumpkin": "南瓜", "pumpkin_cut": "南瓜", "Qingjiang cuisine": "青江菜", "water spinach": "空心菜", "white_radish": "白蘿蔔", "winter_melon": "冬瓜", "zucchini": "櫛瓜" };
+        // --- SUPABASE CONFIG ---
+        //const SUPABASE_URL = 'https://bmkevjdkipuezzljyart.supabase.co';
+        const SUPABASE_URL = 'https://ccxalhxeylnoputnummh.supabase.co';
+        //const SUPABASE_KEY = 'sb_publishable_inW1N1oRRzJNJinAQ6m1RA_oAWMBsU1';
+        const SUPABASE_KEY = 'sb_publishable_XzMwjHkXRGStzRVsfU40Mw_OeLFTH8Y';
+        const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        // --- TRANSLATIONS (翻譯字典) ---
+        const translations = {
+            zh: {
+                appTitle: "蔬菜 AI 辨識", appSubtitle: "智慧辨識，為您的新鮮生活把關", loginBtn: "登入", googleLogin: "使用 Google 繼續", welcomeBack: "歡迎回來", userName: "使用者名稱", scanTitle: "辨識<br>蔬菜種類", startScan: "開始掃描", history: "歷史紀錄", favorites: "我的收藏", support: "意見與支援", profile: "個人檔案", accountSettings: "帳戶設定", editProfile: "編輯個人資料", changePassword: "更改密碼", paymentMethods: "管理付款方式", appSettings: "應用程式設定", notifications: "通知設定", language: "語言選擇", supportHelp: "支援與協助", faq: "常見問題", contactUs: "聯絡我們", aboutUs: "關於我們", logout: "登出帳戶", displayName: "顯示名稱", email: "電子郵件", phone: "手機號碼", saveChanges: "儲存變更", currentPassword: "目前密碼", newPassword: "新密碼", confirmPassword: "確認新密碼", updatePassword: "更新密碼", defaultPayment: "預設付款方式", addCard: "新增信用卡", faq1_q: "如何提高辨識準確度？", faq1_a: "請確保拍攝環境光線充足，並將鏡頭對準蔬菜主體。背景盡量保持單純，避免雜亂物品干擾 AI 判斷。", faq2_q: "支援哪些蔬菜種類？", faq2_a: "目前支援超過 50 種台灣常見蔬菜，包含高麗菜、地瓜葉、番茄、花椰菜等。我們會持續透過更新增加辨識資料庫。", faq3_q: "如何刪除歷史紀錄？", faq3_a: "目前系統會自動保存最近 100 筆紀錄。手動刪除功能將在下一個版本中推出。", contactText: "有任何商業合作或建議，歡迎透過以下表單聯繫我們。", subject: "主旨", content: "內容", sendMessage: "發送訊息", orVia: "或是透過以下方式", aboutText1: "Vegetable AI 致力於透過人工智慧技術，拉近人與食材的距離。我們的團隊由熱愛料理的工程師與營養師組成。", aboutText2: "透過先進的影像辨識模型，我們希望能幫助使用者快速了解眼前的食材，並提供實用的烹飪建議與營養資訊。", scanning: "掃描中...", confidence: "辨識信心", viewDetails: "查看詳細資料", basicInfo: "基本資訊", recipes: "相關料理", marketPrice: "市場參考價", perUnit: "/ 台斤 (參考)", season: "產季", calories: "熱量 (100g)", nutrition: "營養價值", issueTopic: "問題主題", details: "詳細描述", send: "送出", navHome: "首頁", navFav: "收藏", emailPlaceholder: "電子郵件", passwordPlaceholder: "密碼", topic1: "辨識不準確", topic2: "應用程式錯誤", topic3: "其他建議", sortBy: "排序:", sortDate: "時間", sortName: "名稱"
+            },
+            en: {
+                appTitle: "Veggie AI Scan", appSubtitle: "Smart recognition for your fresh life", loginBtn: "Login", googleLogin: "Continue with Google", welcomeBack: "Welcome Back", userName: "User Name", scanTitle: "Identify<br>Vegetables", startScan: "Start Scan", history: "History", favorites: "Favorites", support: "Support", profile: "Profile", accountSettings: "Account Settings", editProfile: "Edit Profile", changePassword: "Change Password", paymentMethods: "Payment Methods", appSettings: "App Settings", notifications: "Notifications", language: "Language", supportHelp: "Help & Support", faq: "FAQ", contactUs: "Contact Us", aboutUs: "About Us", logout: "Log Out", displayName: "Display Name", email: "Email", phone: "Phone Number", saveChanges: "Save Changes", currentPassword: "Current Password", newPassword: "New Password", confirmPassword: "Confirm Password", updatePassword: "Update Password", defaultPayment: "Default Payment Method", addCard: "Add Credit Card", faq1_q: "How to improve accuracy?", faq1_a: "Ensure good lighting and center the vegetable. Keep the background simple to avoid interference.", faq2_q: "Which vegetables are supported?", faq2_a: "We support over 50 common vegetables including cabbage, sweet potato leaves, tomato, broccoli, etc.", faq3_q: "How to delete history?", faq3_a: "The system keeps the last 100 records. Manual deletion will be available in the next version.", contactText: "For cooperation or suggestions, please contact us below.", subject: "Subject", content: "Content", sendMessage: "Send Message", orVia: "Or via", aboutText1: "Vegetable AI uses AI to bridge the gap between people and ingredients. Our team consists of engineers and nutritionists who love cooking.", aboutText2: "Through advanced image recognition, we help users quickly understand ingredients and provide cooking tips and nutrition info.", scanning: "Scanning...", confidence: "Confidence", viewDetails: "View Details", basicInfo: "Basic Info", recipes: "Recipes", marketPrice: "Market Price", perUnit: "/ Catty (Ref)", season: "Season", calories: "Calories (100g)", nutrition: "Nutrition", issueTopic: "Issue Topic", details: "Details", send: "Submit", navHome: "Home", navFav: "Saved", emailPlaceholder: "Email", passwordPlaceholder: "Password", topic1: "Inaccurate Recognition", topic2: "App Error", topic3: "Other Suggestions", sortBy: "Sort By:", sortDate: "Date", sortName: "Name"
+            }
+        };
+
+
+        // --- ★★★ 核心修改 2：Roboflow API 替換 ★★★ ---
+
+        // --- STATE ---
+        let state = {
+            history: [], favorites: [], vegetables: {},
+            current: null, currentFile: null, model: null, demo: false, lang: 'zh', cameraStream: null,
+            sort: { field: 'date', order: 'desc' },
+            user: { id: null, name: '使用者名稱', isCustomName: false, email: 'user@example.com', avatar: 'https://api.dicebear.com/7.x/notionists/svg?seed=Felix' }
+        };
+
+        // --- ROUTER (保持不變) ---
+        const router = {
+            go: (id) => {
+                if (document.getElementById('view-camera').classList.contains('active') && id !== 'camera') { app.stopCamera(); }
+                document.querySelectorAll('.page-container').forEach(p => p.classList.remove('active'));
+                document.getElementById(`view-${id}`).classList.add('active');
+                const nav = document.getElementById('bottom-nav');
+                if (['home', 'favorites', 'history'].includes(id)) {
+                    nav.classList.remove('hidden'); nav.classList.add('flex');
+                    document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('text-green-600', 'active'));
+                    if (id === 'home') document.querySelectorAll('.nav-item')[0].classList.add('text-green-600');
+                    if (id === 'favorites') document.querySelectorAll('.nav-item')[2].classList.add('text-green-600');
+                } else { nav.classList.remove('flex'); nav.classList.add('hidden'); }
+                window.history.pushState({ page: id }, '', `#${id}`);
+                if (id === 'history') app.renderList('history');
+                if (id === 'favorites') app.renderList('favorites');
+                if (id === 'camera') app.initCamera();
+            },
+            back: () => {
+                if (document.getElementById('view-camera').classList.contains('active')) { app.stopCamera(); }
+                if (window.history.length > 1) { window.history.back(); } else { router.go('home'); }
+            }
+        };
+        window.addEventListener('popstate', (event) => {
+            if (document.getElementById('view-camera').classList.contains('active')) { app.stopCamera(); }
+            const pageId = event.state ? event.state.page : 'login';
+            document.querySelectorAll('.page-container').forEach(p => p.classList.remove('active'));
+            document.getElementById(`view-${pageId}`).classList.add('active');
+            if (pageId === 'camera') app.initCamera();
+            const nav = document.getElementById('bottom-nav');
+            if (['home', 'favorites', 'history'].includes(pageId)) { nav.classList.remove('hidden'); nav.classList.add('flex'); } else { nav.classList.add('hidden'); }
+        });
+
+        // --- AUTH ---
+        // --- AUTH ---
+        const auth = {
+            login: async () => {
+                console.log("Login clicked");
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                const loginBtn = document.querySelector('button[onclick="auth.login()"]');
+
+                if (!email || !password) { alert('請輸入電子郵件和密碼'); return; }
+
+                if (loginBtn) loginBtn.innerText = "登入中...";
+
+                console.log("Calling signInWithPassword...");
+                const { data, error } = await sb.auth.signInWithPassword({ email, password });
+                console.log("SignIn Result:", { data, error });
+
+                if (error) {
+                    if (loginBtn) loginBtn.innerText = "登入";
+                    if (error.message.includes("Email not confirmed")) {
+                        alert("登入失敗：信箱尚未驗證。\\n\\n如果您剛關閉了驗證設定，請註冊一個「新的」帳號 (例如 test2@test.com) 再試一次。\\n舊帳號因為是在設定更改前建立的，仍然需要驗證。");
+                    } else {
+                        alert("登入失敗: " + error.message);
+                    }
+                } else {
+                    console.log("Login successful, waiting for Listener...");
+                    if (loginBtn) loginBtn.innerText = "登入成功，跳轉中...";
+                    // Listener will handle redirection
+                }
+            },
+            signUp: async () => {
+                const email = document.getElementById('email').value;
+                const password = document.getElementById('password').value;
+                if (!email || !password) { alert('請輸入電子郵件和密碼'); return; }
+                const { data, error } = await sb.auth.signUp({ email, password });
+                if (error) {
+                    alert("註冊失敗: " + error.message);
+                } else if (data.session) {
+                    alert("註冊成功！");
+                    // Listener will handle redirection
+                } else {
+                    alert("註冊成功！請檢查您的信箱進行驗證。");
+                }
+            },
+            logout: async () => {
+                const { error } = await sb.auth.signOut();
+                if (error) { console.error("Logout Error:", error); alert("登出失敗"); }
+                else {
+                    // Force clean state immediately
+                    state.user = { id: null, name: '使用者名稱', isCustomName: false, email: 'user@example.com', avatar: 'https://api.dicebear.com/7.x/notionists/svg?seed=Felix' };
+                    state.history = []; state.favorites = [];
+                    router.go('login');
+                    alert("已登出");
+                }
+            }
+        };
+
+        // --- APP LOGIC ---
+        let safetyTimeout;
+        const hideLoader = () => {
+            const loader = document.getElementById('app-loader');
+            if (loader && loader.style.display !== 'none') {
+                loader.style.opacity = '0';
+                setTimeout(() => loader.style.display = 'none', 300);
+            }
+        };
+
+        // --- aiManager: 處理 AI 相關的 fetch 請求 ---
+        const aiManager = {
+            baseUrl: 'http://localhost:3000/api',
+            currentVeggie: '',
+
+            reset(veggieName) {
+                this.currentVeggie = veggieName;
+                // 重置 UI
+                document.getElementById('det-advice').innerText = '---';
+                document.getElementById('ai-dishes-section').classList.add('hidden');
+                document.getElementById('ai-recipe-section').classList.add('hidden');
+                document.getElementById('ai-dishes-container').innerHTML = '';
+                document.getElementById('ai-recipe-content').innerHTML = '';
+                // 重置按鈕狀態：解除禁用並移除視覺效果
+                document.querySelectorAll('#tab-recipe > div:nth-child(2) button').forEach(btn => {
+                    btn.disabled = false;
+                    btn.classList.remove('bg-green-500', 'text-white', 'opacity-50', 'bg-gray-300', 'text-gray-500', 'cursor-not-allowed');
+                    btn.classList.add('bg-white', 'text-gray-700', 'border-gray-200');
+                    btn.innerText = btn.innerText.replace(' ✓', '');
+                });
+            },
+
+            async getAdvice() {
+                if (!this.currentVeggie) return;
+                const btn = document.getElementById('btn-get-advice');
+                const adviceEl = document.getElementById('det-advice');
+                
+                btn.disabled = true;
+                btn.innerText = '取得中...';
+                adviceEl.innerText = '⏳ 正在取得建議...';
+
+                try {
+                    const response = await fetch(`${this.baseUrl}/advice`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ vegetable: this.currentVeggie })
+                    });
+                    const data = await response.json();
+                    adviceEl.innerText = data.advice || '暫無建議';
+                } catch (error) {
+                    console.error('Fetch error:', error);
+                    adviceEl.innerText = '❌ 抓取失敗，請檢查後端連線';
+                } finally {
+                    btn.disabled = false;
+                    btn.innerText = '取得建議';
+                }
+            },
+
+            async getDishes(method, btnElement) {
+                if (!this.currentVeggie) return;
+                
+                // 單選防連點：禁用所有烹調按鈕
+                const cookingButtons = document.querySelectorAll('#tab-recipe > div:nth-child(2) button');
+                cookingButtons.forEach(btn => {
+                    btn.disabled = true;
+                    if (btn === btnElement) {
+                        // 被點擊的按鈕：保持顏色，加上 cursor-not-allowed
+                        btn.classList.add('cursor-not-allowed');
+                    } else {
+                        // 其他按鈕：灰階半透明
+                        btn.classList.add('opacity-50', 'bg-gray-300', 'text-gray-500');
+                    }
+                });
+
+                const dishesSection = document.getElementById('ai-dishes-section');
+                const container = document.getElementById('ai-dishes-container');
+                
+                dishesSection.classList.remove('hidden');
+                container.innerHTML = '<div class="w-full p-4 text-center text-gray-500"><i class="fas fa-spinner fa-spin mr-2"></i> 正在發想菜色...</div>';
+
+                try {
+                    const response = await fetch(`${this.baseUrl}/dishes`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ vegetable: this.currentVeggie, method: method })
+                    });
+                    const data = await response.json();
+                    const dishes = data.dishes || [];
+
+                    // 動態生成菜色按鈕
+                    container.innerHTML = '';
+                    dishes.forEach(dish => {
+                        const btn = document.createElement('button');
+                        btn.className = 'px-4 py-2 bg-blue-100 text-blue-600 rounded-lg text-sm font-bold hover:bg-blue-200 active:scale-95 transition-all';
+                        btn.innerText = dish;
+                        btn.onclick = () => aiManager.getRecipe(dish);
+                        container.appendChild(btn);
+                    });
+                } catch (error) {
+                    console.error('Fetch error:', error);
+                    container.innerHTML = '<div class="w-full p-4 text-center text-red-500">❌ 抓取菜色失敗</div>';
+                }
+            },
+
+            async getRecipe(dishName) {
+                const recipeSection = document.getElementById('ai-recipe-section');
+                const content = document.getElementById('ai-recipe-content');
+                
+                recipeSection.classList.remove('hidden');
+                content.innerText = '⏳ 正在生成食譜...';
+
+                try {
+                    const response = await fetch(`${this.baseUrl}/recipe`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ dish: dishName })
+                    });
+                    const data = await response.json();
+                    content.innerText = data.recipe || '暫無食譜';
+                } catch (error) {
+                    console.error('Fetch error:', error);
+                    content.innerText = '❌ 抓取食譜失敗，請檢查後端連線';
+                }
+            }
+        };
+
+        const app = {
+            askGemini: async (promptText) => {
+                try {
+                    const response = await fetch('http://localhost:3000/api/gemini', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ prompt: promptText })
+                    });
+                    const data = await response.json();
+                    if (!response.ok) throw new Error(data.error || '請求失敗');
+                    return data.text;
+                } catch (error) {
+                    console.error("Gemini API 錯誤:", error);
+                    return "AI 暫時無法回應，請稍後再試。";
+                }
+            },
+            
+            loadRecipeTab: async (vegName) => {
+                const recList = document.getElementById('tab-recipe');
+                recList.innerHTML = `
+                    <div class="p-4 text-center text-gray-500">
+                        <i class="fas fa-spinner fa-spin mr-2"></i> 正在為您生成挑選建議...
+                    </div>
+                `;
+
+                // 1. 生成蔬菜挑選建議
+                const advicePrompt = `請用繁體中文，用大約50~100字，簡短說明挑選「${vegName}」時的建議（怎麼挑比較新鮮、品質好）。直接給出建議，不要有前言。`;
+                const advice = await app.askGemini(advicePrompt);
+
+                // 2. 渲染挑選建議與烹調按鈕
+                recList.innerHTML = `
+                    <div class="bg-green-50 p-4 rounded-xl border border-green-100 mb-4">
+                        <h3 class="text-sm font-bold text-green-700 mb-2"><i class="fas fa-lightbulb"></i> 挑選建議</h3>
+                        <p class="text-sm text-gray-700 leading-relaxed">${advice.replace(/\\n/g, '<br>')}</p>
+                    </div>
+
+                    <h3 class="text-sm font-bold text-gray-800 mb-3">想用什麼方式料理？</h3>
+                    <div class="flex flex-wrap gap-2 mb-4">
+                        <button onclick="app.generateDishOptions('${vegName}', '炒')" class="flex-1 min-w-[60px] py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all">炒</button>
+                        <button onclick="app.generateDishOptions('${vegName}', '煮')" class="flex-1 min-w-[60px] py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all">煮</button>
+                        <button onclick="app.generateDishOptions('${vegName}', '炸')" class="flex-1 min-w-[60px] py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all">炸</button>
+                        <button onclick="app.generateDishOptions('${vegName}', '滷')" class="flex-1 min-w-[60px] py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all">滷</button>
+                        <button onclick="app.generateDishOptions('${vegName}', '蒸')" class="flex-1 min-w-[60px] py-2 bg-white border border-gray-200 rounded-lg text-sm font-bold text-gray-700 hover:bg-green-50 hover:border-green-300 active:scale-95 transition-all">蒸</button>
+                    </div>
+                    
+                    <div id="ai-recipe-result" class="mt-4"></div>
+                `;
+            },
+
+            generateDishOptions: async (vegName, method) => {
+                const resultDiv = document.getElementById('ai-recipe-result');
+                resultDiv.innerHTML = `
+                    <div class="p-4 text-center text-gray-500">
+                        <i class="fas fa-spinner fa-spin mr-2"></i> 正在發想「${method}」的菜色...
+                    </div>
+                `;
+
+                const prompt = `請用繁體中文推薦 3 道使用「${vegName}」以「${method}」方式烹調的家常菜色名稱。請只回傳用逗號分隔的 3 個菜名（例如：櫻花蝦炒高麗菜,培根高麗菜,蒜香炒高麗菜），不要有其他文字。`;
+                const response = await app.askGemini(prompt);
+                
+                const dishes = response.split(',').map(d => d.trim()).filter(d => d);
+
+                if (dishes.length === 0) {
+                    resultDiv.innerHTML = `<div class="text-sm text-red-500 p-2">無法生成菜色，請重試。</div>`;
+                    return;
+                }
+
+                let html = `<h3 class="text-sm font-bold text-gray-800 mb-3">為您推薦的 ${method} 料理：</h3><div class="space-y-2">`;
+                dishes.forEach(dish => {
+                    html += `
+                        <div onclick="app.generateFullRecipe('${dish}')" class="p-3 bg-gray-50 rounded-xl border border-gray-100 font-bold text-gray-700 flex justify-between items-center cursor-pointer active:bg-gray-200 transition-colors">
+                            <span>${dish}</span>
+                            <i class="fas fa-chevron-right text-xs text-gray-400"></i>
+                        </div>
+                    `;
+                });
+                html += `</div><div id="full-recipe-content" class="mt-4"></div>`;
+                resultDiv.innerHTML = html;
+            },
+
+            generateFullRecipe: async (dishName) => {
+                const recipeDiv = document.getElementById('full-recipe-content');
+                recipeDiv.innerHTML = `
+                    <div class="p-4 text-center text-gray-500 bg-orange-50 rounded-xl border border-orange-100">
+                        <i class="fas fa-fire fa-fade text-orange-500 mr-2"></i> 正在為您撰寫「${dishName}」的食譜...
+                    </div>
+                `;
+
+                const prompt = `請用繁體中文提供「${dishName}」的簡單食譜，包含「準備食材」和「烹飪步驟」，排版要清楚，使用 HTML 標籤（如 <ul>, <li>, <strong> 等）讓它在網頁上好看，文字精簡實用。不要有任何 markdown 代碼區塊 (\`\`\`) 的包裹，直接輸出純 HTML 字串。`;
+                let recipeHtml = await app.askGemini(prompt);
+                
+                // 去除可能包含的 markdown 標記
+                recipeHtml = recipeHtml.replace(/\`\`\`html/g, '').replace(/\`\`\`/g, '').trim();
+
+                recipeDiv.innerHTML = `
+                    <div class="p-4 bg-white rounded-xl border border-orange-200 shadow-sm">
+                        <h4 class="font-bold text-orange-600 mb-3 text-lg border-b border-orange-100 pb-2">${dishName}</h4>
+                        <div class="text-sm text-gray-700 leading-relaxed space-y-2">
+                            ${recipeHtml}
+                        </div>
+                    </div>
+                `;
+            },
+            goToPricePage: () => {
+                if (state.current) {
+                    const chineseName = vegTranslation[state.current.key] || state.current.key;
+                    // 將蔬菜名稱透過 URL 參數傳遞，您需要在 Vegetable price find.html 接收此參數
+                    window.location.href = `Vegetable price find.html?crop=${encodeURIComponent(chineseName)}`;
+                } else {
+                    window.location.href = 'Vegetable price find.html';
+                }
+            },
+            // 在 app 物件內新增此函式
+            fetchPrice: async (moaName) => {
+                // 1. 設定日期：抓取過去 7 天的資料，確保一定有成交價 (避開休市)
+                const today = new Date();
+                const past = new Date();
+                past.setDate(today.getDate() - 7);
+
+                // 格式化日期為 113.04.05 這種民國格式
+                const fmt = (d) => `${d.getFullYear() - 1911}.${(d.getMonth() + 1).toString().padStart(2, '0')}.${d.getDate().toString().padStart(2, '0')}`;
+
+                // 2. 組合農業部 API 網址
+                const url = `https://data.moa.gov.tw/Service/OpenData/FromM/FarmTransData.aspx?StartDate=${fmt(past)}&EndDate=${fmt(today)}&Crop=${encodeURIComponent(moaName)}`;
+
+                try {
+                    const res = await fetch(url);
+                    const json = await res.json();
+
+                    // 3. 過濾出「高雄市場」且「交易量 > 0」的有效資料
+                    const khData = json.filter(i =>
+                        i.市場名稱 &&
+                        i.市場名稱.includes('高雄') &&
+                        parseFloat(i.交易量) > 0
+                    ).sort((a, b) => b.交易日期.localeCompare(a.交易日期)); // 按日期排序，最新的在前
+
+                    if (khData.length > 0) {
+                        // 傳回最新一天的平均價，取到小數點第2位
+                        return parseFloat(khData[0].平均價).toFixed(2);
+                    }
+                    return "暫無行情";
+                } catch (e) {
+                    console.error("抓取價格失敗:", e);
+                    return "讀取錯誤";
+                }
+            },
+            init: async () => {
+                // 2. 設定一個「保險」定時器：如果 1.5 秒後還在載入，強制顯示登入頁
+                safetyTimeout = setTimeout(() => {
+                    console.warn("Safety timeout triggered");
+                    if (!state.user.id) {
+                        router.go('login');
+                        hideLoader();
+                    }
+                }, 1500);
+
+                // 3. 檢查 Session
+                try {
+                    const { data: { session } } = await sb.auth.getSession();
+                    if (session) {
+                        console.log("Session found, waiting for auth listener...");
+                        // 這裡不需要手動 router.go('home')，因為 onAuthStateChange 會處理
+                    } else {
+                        console.log("No session, showing login");
+                        router.go('login');
+                        hideLoader();
+                    }
+                } catch (e) {
+                    console.error("Session check error", e);
+                    router.go('login');
+                    hideLoader();
+                }
+
+                // Fetch Core Data (Vegetables)
+                try {
+                    const { data: vegData, error: vErr } = await sb.from('vegetables_info').select('*');
+                    if (vegData) {
+                        vegData.forEach(v => {
+                            // Map DB Schema to App Schema
+                            state.vegetables[v.name_key] = {
+                                name: { zh: v.name_zh, en: v.name_key }, // name_zh -> name.zh
+                                price: v.price || '-',
+                                season: { zh: v.season || '-' },
+                                cal: v.calories || '-',
+                                desc: { zh: v.description || '暫無描述' },
+                                recipes: { zh: v.recipes || [] }, // text[] -> recipes.zh
+                                nutrition: { zh: v.nutrition || '-' }
+                            };
+                        });
+                        console.log("Vegetables loaded:", Object.keys(state.vegetables).length);
+
+                        // Add default
+                        if (!state.vegetables['default']) {
+                            state.vegetables['default'] = {
+                                name: { zh: '未知蔬菜', en: 'Unknown' },
+                                desc: { zh: 'AI 無法準確辨識，請調整光線再試。' },
+                                price: '-', season: { zh: '-' }, cal: '-', recipes: { zh: [] }, nutrition: { zh: '-' }
+                            };
+                        }
+                    }
+                } catch (e) { console.error("Init Data Error", e); }
+
+                // Supabase Auth Listener
+                sb.auth.onAuthStateChange(async (event, session) => {
+                    console.log("Auth State Changed:", event, session ? session.user.email : 'No Session');
+                    if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') && session) {
+                        try {
+                            state.user.id = session.user.id;
+                            state.user.email = session.user.email;
+
+                            // Load Profile
+                            const { data: profile } = await sb.from('profiles').select('*').eq('id', state.user.id).single();
+                            if (profile) {
+                                if (profile.display_name) {
+                                    state.user.name = profile.display_name;
+                                    state.user.isCustomName = true;
+                                }
+                                if (profile.avatar_url) state.user.avatar = profile.avatar_url;
+                                if (profile.phone) state.user.phone = profile.phone;
+                            } else {
+                                state.user.name = session.user.email.split('@')[0];
+                            }
+
+                            // UI Updates
+                            document.getElementById('home-username').innerText = state.user.name;
+                            document.getElementById('profile-name').innerText = state.user.name;
+                            document.getElementById('profile-email').innerText = state.user.email;
+                            document.getElementById('home-avatar').src = state.user.avatar;
+                            document.getElementById('profile-avatar').src = state.user.avatar;
+
+                            // Update Profile Inputs if exists
+                            const phoneInput = document.getElementById('input-phone');
+                            if (phoneInput) phoneInput.value = state.user.phone || '';
+                            const emailInput = document.getElementById('input-email');
+                            if (emailInput) emailInput.value = state.user.email;
+                            const nameInput = document.getElementById('input-name');
+                            if (nameInput) nameInput.value = state.user.name;
+
+                            await app.loadUserData();
+
+                            // Smart Redirect
+                            router.go('home');
+                            hideLoader();
+                            clearTimeout(safetyTimeout);
+                        } catch (err) {
+                            console.error("Login fatal error:", err);
+                            hideLoader();
+                        }
+                    } else if (event === 'SIGNED_OUT') {
+                        state.history = []; state.favorites = [];
+                        router.go('login');
+                    }
+                });
+
+
+
+                app.updateText();
+            },
+
+            loadUserData: async () => {
+                if (!state.user.id) return;
+
+                const timeoutDetails = { timedOut: false };
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => {
+                        timeoutDetails.timedOut = true;
+                        reject(new Error("Request timed out (5s)"));
+                    }, 5000)
+                );
+
+                try {
+                    console.log("Fetching History (with timeout)...");
+                    // Load History with race condition
+                    const historyQuery = sb
+                        .from('scan_history')
+                        .select('*')
+                        .eq('user_id', state.user.id)
+                        .order('created_at', { ascending: false });
+
+                    const { data: historyData, error: hErr } = await Promise.race([historyQuery, timeoutPromise]);
+
+                    if (hErr) throw hErr;
+                    console.log("History Data loaded:", historyData?.length || 0, "rows");
+
+                    if (historyData) {
+                        state.history = historyData.map(d => ({
+                            key: d.vegetable_name,
+                            prob: d.confidence,
+                            img: d.image_url,
+                            date: new Date(d.created_at),
+                            data: state.vegetables[d.vegetable_name] || state.vegetables['default'] || { name: { zh: 'Unknown' }, desc: { zh: '...' }, recipes: { zh: [] }, price: '-', season: { zh: '-' }, cal: '-', nutrition: { zh: '-' } }
+                        }));
+                    }
+                } catch (err) {
+                    console.error("History loading failed:", err);
+                    // Do not block app flow, just show empty history
+                }
+
+                try {
+                    console.log("Fetching Favorites (with timeout)...");
+                    // Load Favorites with race condition
+                    const favQuery = sb
+                        .from('favorites')
+                        .select('*')
+                        .eq('user_id', state.user.id);
+
+                    const { data: favData, error: fErr } = await Promise.race([favQuery, timeoutPromise]);
+
+                    if (fErr) throw fErr;
+                    console.log("Favorites Data loaded:", favData?.length || 0, "rows");
+
+                    // 修改 index.html 中的 loadUserData 區段
+                    if (favData) {
+                        state.favorites = favData.map(d => ({
+                            db_id: d.id, // ★ 核心修改：存下資料庫 ID
+                            key: d.vegetable_name,
+                            prob: d.confidence,
+                            img: d.image_url,
+                            date: new Date(d.created_at),
+                            // 保持原本的防呆設計，如果 vegetables 找不到資料，就給預設值
+                            data: state.vegetables[d.vegetable_name] || state.vegetables['default'] || {
+                                name: { zh: 'Unknown' },
+                                desc: { zh: '...' },
+                                recipes: { zh: [] },
+                                price: '-',
+                                season: { zh: '-' },
+                                cal: '-',
+                                nutrition: { zh: '-' }
+                            }
+                        }));
+                    }
+                } catch (err) {
+                    console.error("Favorites loading failed:", err);
+                }
+
+                console.log("Updating Text UI...");
+                app.updateText();
+                console.log("loadUserData completed (graceful).");
+            },
+
+            // --- Camera Functions (保持不變) ---
+            /*initCamera: async () => {
+                const video = document.getElementById('camera-feed');
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    try {
+                        const stream = await navigator.mediaDevices.getUserMedia({
+                            video: {
+                                facingMode: 'environment',
+                                width: { ideal: 1920 },
+                                height: { ideal: 1080 }
+                            }
+                        });
+                        video.srcObject = stream; state.cameraStream = stream;
+                    } catch (err) { router.back(); }
+                } else { router.back(); }
+            }, */
+
+            //改成這個讓手機不會跳出相機畫面
+            initCamera: async () => {
+                const video = document.getElementById('camera-feed');
+
+                // 1. 檢查瀏覽器有沒有相機功能
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    alert("您的瀏覽器不支援相機，或網頁未透過 HTTPS/Localhost 開啟。\n\n但您仍可使用左下角的「檔案上傳」功能。");
+                    // router.back(); // <--- 註解掉這行，就不會退出了
+                    return;
+                }
+
+                try {
+                    // 2. 設定相機參數
+                    let constraints = {
+                        video: {
+                            facingMode: 'environment',
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                        }
+                    };
+
+                    let stream;
+                    try {
+                        stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    } catch (e) {
+                        // 降級嘗試
+                        console.log("切換為通用鏡頭模式");
+                        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    }
+
+                    // 3. 將畫面串流給 video 標籤
+                    video.srcObject = stream;
+                    state.cameraStream = stream;
+
+                    // 4. 強制播放
+                    video.onloadedmetadata = () => {
+                        video.play().catch(e => console.error("自動播放被阻擋:", e));
+                    };
+
+                } catch (err) {
+                    console.error("相機錯誤:", err);
+                    // ★★★ 修改這裡：提示使用者可以使用上傳，並且不退出頁面 ★★★
+                    alert("相機存取被拒絕或發生錯誤。\n\n沒關係！畫面雖然是黑的，但您仍然可以點擊左下角的「圖片按鈕」來上傳照片進行辨識。");
+                    // router.back(); // <--- 刪除或註解掉這行，讓使用者停留在黑色畫面
+                }
+            },
+
+            stopCamera: () => {
+                if (state.cameraStream) { state.cameraStream.getTracks().forEach(track => track.stop()); state.cameraStream = null; }
+            },
+            takePhoto: () => {
+                const video = document.getElementById('camera-feed');
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+                canvas.getContext('2d').drawImage(video, 0, 0);
+                const dataUrl = canvas.toDataURL('image/jpeg');
+                app.stopCamera(); app.handleCapturedImage(dataUrl);
+            },
+            handleCapturedImage: (dataUrl) => {
+                router.go('identify');
+                const img = document.getElementById('preview-img'); img.src = dataUrl;
+                document.getElementById('scanner').classList.remove('hidden');
+                document.getElementById('result-sheet').style.transform = 'translateY(100%)';
+                img.onload = () => { setTimeout(() => app.predict(img), 500); }
+            },
+
+            // --- UI Functions (保持不變) ---
+
+            getTrafficLight: (prob) => { if (prob >= 80) return 'bg-green-500'; if (prob >= 50) return 'bg-yellow-400'; return 'bg-red-500'; },
+            setSort: (val) => { state.sort.field = val; app.renderList('history'); },
+            toggleSortOrder: () => {
+                state.sort.order = state.sort.order === 'asc' ? 'desc' : 'asc';
+                const icon = document.getElementById('sort-icon');
+                if (state.sort.order === 'asc') { icon.classList.remove('fa-arrow-down'); icon.classList.add('fa-arrow-up'); }
+                else { icon.classList.remove('fa-arrow-up'); icon.classList.add('fa-arrow-down'); }
+                app.renderList('history');
+            },
+            handleAvatarUpload: (event) => {
+                const file = event.target.files[0]; if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (e) => { document.getElementById('edit-avatar-preview').src = e.target.result; state.tempAvatar = e.target.result; };
+                reader.readAsDataURL(file);
+            },
+            saveProfile: () => {
+                const name = document.getElementById('input-name').value; const email = document.getElementById('input-email').value;
+                state.user.name = name; state.user.email = email; state.user.isCustomName = true;
+                if (state.tempAvatar) state.user.avatar = state.tempAvatar;
+                document.getElementById('home-username').innerText = name; document.getElementById('profile-name').innerText = name;
+                document.getElementById('profile-email').innerText = email;
+                document.getElementById('home-avatar').src = state.user.avatar; document.getElementById('profile-avatar').src = state.user.avatar;
+                alert('個人資料已更新！'); router.back();
+            },
+            savePassword: () => { alert(state.lang === 'zh' ? '密碼修改成功！' : 'Password updated successfully!'); router.back(); },
+            setLang: (lang) => {
+                state.lang = lang;
+                ['zh', 'en'].forEach(l => document.getElementById(`lang-check-${l}`).classList.add('hidden'));
+                document.getElementById(`lang-check-${lang}`).classList.remove('hidden');
+                const map = { 'zh': '繁體中文', 'en': 'English' };
+                document.getElementById('current-lang-text').innerText = map[lang];
+                app.updateText(); setTimeout(() => { router.back(); }, 100);
+            },
+            updateText: () => {
+                const lang = state.lang; const t = translations[lang];
+                document.querySelectorAll('[data-i18n]').forEach(el => { const key = el.getAttribute('data-i18n'); if (t[key]) { if (t[key].includes('<')) el.innerHTML = t[key]; else el.innerText = t[key]; } });
+                document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { const key = el.getAttribute('data-i18n-placeholder'); if (t[key]) el.placeholder = t[key]; });
+                if (state.user.isCustomName) {
+                    const homeUserDisplay = document.getElementById('home-username');
+                    if (homeUserDisplay) homeUserDisplay.innerText = state.user.name;
+                    const profileNameDisplay = document.getElementById('profile-name');
+                    if (profileNameDisplay) profileNameDisplay.innerText = state.user.name;
+                }
+                else { state.user.name = t['userName']; }
+                if (state.current) app.updateDetailsUI(state.current);
+                if (document.getElementById('view-history').classList.contains('active')) app.renderList('history');
+                if (document.getElementById('view-favorites').classList.contains('active')) app.renderList('favorites');
+            },
+            handleAvatarUpload: async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                // Show local preview immediately
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    document.getElementById('edit-avatar-preview').src = evt.target.result;
+                };
+                reader.readAsDataURL(file);
+
+                state.tempAvatarFile = file; // Store for saveProfile
+            },
+
+            handleImage: (e) => {
+                const file = e.target.files[0]; if (!file) return;
+                app.stopCamera(); state.currentFile = file; router.go('identify');
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    const img = document.getElementById('preview-img'); img.src = evt.target.result;
+                    document.getElementById('scanner').classList.remove('hidden');
+                    document.getElementById('result-sheet').style.transform = 'translateY(100%)';
+                    img.onload = () => { setTimeout(() => app.predict(img), 500); }
+                };
+                reader.readAsDataURL(file);
+            },
+
+            predict: async (imgEl) => {
+                try {
+                    // Convert imgEl.src to base64 string
+                    const base64String = imgEl.src.split(',')[1] || imgEl.src;
+
+                    // Call Roboflow API
+                    const response = await fetch("https://detect.roboflow.com/-dn8no/5?api_key=tlJXxTuk3WzaUXAlGocB", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/x-www-form-urlencoded"
+                        },
+                        body: base64String
+                    });
+
+                    if (!response.ok) throw new Error("API request failed");
+
+                    const result = await response.json();
+
+                    if (!result.predictions || result.predictions.length === 0) {
+                        alert("❌ 圖片中沒有辨識到您訓練的蔬菜！");
+                        document.getElementById('scanner').classList.add('hidden');
+                        router.back();
+                        return;
+                    }
+
+                    // Find the prediction with highest confidence
+                    let bestPrediction = result.predictions.reduce((prev, current) => (prev.confidence > current.confidence) ? prev : current);
+
+                    let key = bestPrediction.class;
+                    let prob = Math.round(bestPrediction.confidence * 100);
+
+                    // Look up in state.vegetables, if not found, use Roboflow class directly
+                    let data = state.vegetables[key];
+                    if (!data) {
+                        data = {
+                            name: { zh: key, en: key },
+                            desc: { zh: 'Roboflow 辨識結果（暫無詳細資料）' },
+                            price: '-', season: { zh: '-' }, cal: '-', recipes: { zh: [] }, nutrition: { zh: '-' }
+                        };
+                    }
+
+                    const item = { key, data, img: imgEl.src, prob, date: new Date() };
+                    state.current = item; state.history.unshift(item);
+
+                    // 暫時不將結果寫入 Supabase (依要求註解掉)
+
+                    if (state.user.id) {
+                        sb.from('scan_history').insert({
+                            user_id: state.user.id,
+                            vegetable_name: key,
+                            confidence: prob,
+                            image_url: imgEl.src
+                        }).then(({ error }) => { if (error) console.error("Save History Error", error); });
+                    }
+
+
+                    app.updateDetailsUI(item);
+
+                    const lightClass = app.getTrafficLight(prob);
+                    document.getElementById('res-thumb').src = imgEl.src;
+
+                    const safeName = (data.name && data.name.zh) ? data.name.zh.split('(')[0] : key;
+                    const safeDesc = (data.desc && data.desc.zh) ? data.desc.zh : '...';
+
+                    document.getElementById('res-name').innerText = safeName;
+                    document.getElementById('res-desc').innerText = safeDesc;
+                    document.getElementById('res-prob').innerHTML = `<span class="w-2 h-2 rounded-full ${lightClass} mr-1.5 inline-block"></span> ${prob}%`;
+
+                    const bar = document.getElementById('res-bar');
+                    bar.className = `h-full ${lightClass} w-0 transition-all duration-1000`;
+                    setTimeout(() => bar.style.width = prob + '%', 10);
+
+                    document.getElementById('scanner').classList.add('hidden');
+                    document.getElementById('result-sheet').style.transform = 'translateY(0)';
+                    app.checkFav();
+                } catch (err) {
+                    console.error(err); alert("辨識錯誤");
+                    document.getElementById('scanner').classList.add('hidden'); router.back();
+                }
+            },
+
+            // --- 其他 UI ---
+            updateDetailsUI: async (item) => { // ★ 重點 1: 這裡一定要加 async
+                const data = item.data || state.vegetables['default'];
+                const lang = state.lang;
+
+                // 1. 設定圖片
+                document.getElementById('det-img').src = item.img;
+
+                const nameStr = (data.name && data.name.zh) ? data.name.zh : item.key;
+                const descStr = (data.desc && data.desc[lang]) ? data.desc[lang] : '暫無資料';
+
+                // 2. 填充名稱與描述
+                document.getElementById('det-name').innerText = nameStr.split('(')[0];
+                document.getElementById('det-en').innerText = lang === 'zh' ? (data.name['en'] || '') : nameStr;
+                document.getElementById('det-desc').innerText = descStr;
+
+                // --- ★ 重點 2: 處理即時價格 ---
+                const priceEl = document.getElementById('det-price');
+                priceEl.innerText = "讀取中..."; // 先顯示讀取中
+
+                const moaName = MOA_MAP[item.key]; // 查對照表
+                if (moaName) {
+                    // 呼叫妳剛寫好的 fetchPrice
+                    const livePrice = await app.fetchPrice(moaName);
+                    priceEl.innerText = '$' + livePrice;
+                } else {
+                    // 如果對照表沒設，顯示資料庫的預設值
+                    priceEl.innerText = '$' + (data.price || '-');
+                }
+                // ----------------------------
+
+                document.getElementById('det-season').innerText = data.season ? data.season[lang] : '-';
+                document.getElementById('det-cal').innerText = (data.cal || '-') + ' kcal';
+                document.getElementById('det-nutrition').innerText = data.nutrition ? data.nutrition[lang] : '-';
+
+                // 3. 重置 AI 管理器
+                aiManager.reset(nameStr.split('(')[0]);
+
+                app.setTab('info');
+                app.checkFav();
+            },
+
+            viewItem: (type, index) => {
+                const list = type === 'history' ? state.history : state.favorites;
+                const item = list[index]; if (item) { state.current = item; app.updateDetailsUI(item); router.go('details'); }
+            },
+            toggleDemo: () => { state.demo = !state.demo; alert('演示模式: ' + (state.demo ? '開啟' : '關閉')); },
+
+            toggleFav: () => {
+                if (!state.current) return;
+                if (!state.user.id) { alert("請先登入才能使用收藏功能"); return; }
+
+                // Check based on Image URL (Instance Identity)
+                // Use state.current.img which is unique per scan (base64 or URL)
+                const idx = state.favorites.findIndex(i => i.img === state.current.img);
+
+                // 在 toggleFav 函式中尋找刪除的部分
+                if (idx >= 0) {
+                    const itemToRemove = state.favorites[idx];
+
+                    // 改用 id 刪除，效率最高且不會報錯
+                    sb.from('favorites')
+                        .delete()
+                        .eq('id', itemToRemove.db_id) // 重點：用 db_id 而不是 image_url
+                        .then(({ error }) => {
+                            if (error) {
+                                console.error("Remove Fav Error", error);
+                                alert("移除收藏失敗: " + error.message);
+                            } else {
+                                state.favorites.splice(idx, 1);
+                                app.checkFav();
+                                app.renderList('favorites'); // 重新整理列表
+                            }
+                        });
+                } else {
+                    // 【新增收藏區塊】
+                    // 先把當前的蔬菜存成一個變數
+                    const newItem = { ...state.current };
+
+                    sb.from('favorites')
+                        .insert({
+                            user_id: state.user.id,
+                            vegetable_name: newItem.key,
+                            image_url: newItem.img,
+                            confidence: newItem.prob
+                        })
+                        .select() // 👈 關鍵：這行會讓 Supabase 把剛建立好的整列資料（含 ID）回傳
+                        .then(({ data, error }) => {
+                            if (error) {
+                                console.error("Add Fav Error", error);
+                                alert("加入收藏失敗: " + error.message);
+                                // 失敗回滾
+                                const failIdx = state.favorites.findIndex(i => i.img === newItem.img);
+                                if (failIdx >= 0) state.favorites.splice(failIdx, 1);
+                                app.checkFav();
+                            } else if (data && data.length > 0) {
+                                // 取得資料庫剛剛生成的唯一 ID (bigint)
+                                const generatedId = data[0].id;
+
+                                // 把 ID 存進我們的狀態物件裡，這樣刪除時就不會是 undefined
+                                newItem.db_id = generatedId;
+                                state.current.db_id = generatedId;
+
+                                state.favorites.push(newItem);
+                                app.checkFav();
+                                //alert("已加入我的收藏！");
+                                console.log("✅ 收藏成功，已同步 ID:", generatedId);
+                            }
+                        });
+                }
+
+                app.checkFav();
+            },
+
+
+            checkFav: () => {
+                if (!state.current) return;
+                // Check uniqueness by Image URL
+                const isFav = state.favorites.some(i => i.img === state.current.img);
+                const btn = document.getElementById('btn-fav');
+                if (isFav) { btn.classList.add('bg-red-500', 'text-white'); btn.classList.remove('bg-white/20'); }
+                else { btn.classList.remove('bg-red-500'); btn.classList.add('bg-white/20'); }
+            },
+            setTab: (tab) => { document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden')); document.getElementById(`tab-${tab}`).classList.remove('hidden'); document.querySelectorAll('.tab-btn').forEach(btn => { if (btn.dataset.tab === tab) btn.classList.add('border-green-500', 'text-green-600'); else btn.classList.remove('border-green-500', 'text-green-600', 'text-gray-400'); }); },
+
+            renderList: (type) => {
+                const list = type === 'history' ? state.history : state.favorites;
+                const container = document.getElementById(type === 'history' ? 'history-list' : 'fav-list');
+                container.innerHTML = ''; const lang = state.lang;
+                if (list.length === 0) { container.innerHTML = `<div class="text-center text-gray-400 py-10 text-sm">${lang === 'zh' ? '目前沒有資料' : 'No data currently'}</div>`; return; }
+
+                // Sort List logic
+                list.sort((a, b) => {
+                    let valA, valB;
+                    if (state.sort.field === 'date') {
+                        valA = new Date(a.date).getTime();
+                        valB = new Date(b.date).getTime();
+                    } else {
+                        const dataA = a.data || state.vegetables['default'];
+                        const dataB = b.data || state.vegetables['default'];
+                        valA = (dataA.name && dataA.name.zh) ? dataA.name.zh : a.key;
+                        valB = (dataB.name && dataB.name.zh) ? dataB.name.zh : b.key;
+                    }
+
+                    if (valA < valB) return state.sort.order === 'asc' ? -1 : 1;
+                    if (valA > valB) return state.sort.order === 'asc' ? 1 : -1;
+                    return 0;
+                });
+
+                list.forEach((item, index) => {
+                    const data = item.data || state.vegetables['default'] || { name: { zh: 'Unknown' }, price: '-' };
+                    const confidenceText = lang === 'zh' ? '信心指數' : 'Confidence';
+                    const priceText = lang === 'zh' ? '/斤' : '/catty';
+                    const lightClass = app.getTrafficLight(item.prob);
+                    const displayName = (data.name && data.name.zh) ? data.name.zh.split('(')[0] : item.key;
+                    // Timezone Fix
+                    const dateStr = item.date.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
+
+                    container.innerHTML += `<div onclick="app.viewItem('${type}', ${index})" class="flex items-center gap-4 bg-gray-50 p-3 rounded-2xl border border-gray-100 active:bg-gray-200 transition-colors cursor-pointer"><img src="${item.img}" class="w-16 h-16 rounded-xl object-cover bg-white"><div class="flex-1"><h4 class="font-bold text-gray-900">${displayName}</h4><div class="text-xs text-gray-500 mt-1 flex items-center mb-1">${item.prob ? `<span class="w-2 h-2 rounded-full ${lightClass} mr-1.5 inline-block"></span> ${confidenceText} ${item.prob}%` : '$' + data.price + priceText}</div><div class="text-[10px] text-gray-400">${dateStr}</div></div><i class="fas fa-chevron-right text-gray-300 text-xs mr-2"></i></div>`;
+                });
+            },
+
+            saveProfile: async () => {
+                if (!state.user.id) { alert("請先登入"); return; }
+
+                const name = document.getElementById('input-name').value;
+                const email = document.getElementById('input-email').value;
+                const phone = document.getElementById('input-phone').value;
+                let avatarUrl = state.user.avatar;
+
+                // 1. Handle Avatar Upload
+                // 1. Handle Avatar Upload
+                if (state.tempAvatarFile) {
+                    const fileExt = state.tempAvatarFile.name.split('.').pop();
+                    const fileName = `${Date.now()}.${fileExt}`;
+                    // Update path to meet RLS policy: avatars/{user_id}/filename
+                    const filePath = `${state.user.id}/${fileName}`;
+
+                    try {
+                        const { error: uploadError } = await sb.storage
+                            .from('avatars')
+                            .upload(filePath, state.tempAvatarFile, {
+                                upsert: true
+                            });
+
+                        if (uploadError) throw uploadError;
+
+                        const { data: { publicUrl } } = sb.storage
+                            .from('avatars')
+                            .getPublicUrl(filePath);
+
+                        avatarUrl = publicUrl;
+                    } catch (err) {
+                        console.error("Avatar Upload Error:", err);
+                        alert("頭像上傳失敗: " + err.message);
+                    }
+                }
+
+                // 2. Update Auth Email (if changed)
+                if (email !== state.user.email) {
+                    const { error: emailError } = await sb.auth.updateUser({ email: email });
+                    if (emailError) {
+                        alert("Email 更新失敗: " + emailError.message);
+                        return;
+                    }
+                }
+
+                // 3. Update Profile Data
+                const updates = {
+                    id: state.user.id,
+                    display_name: name,
+                    avatar_url: avatarUrl,
+                    phone: phone,
+                    email: email, // Sync email to profiles table
+                    updated_at: new Date()
+                };
+
+                console.log("Saving profile:", updates);
+                const { error } = await sb.from('profiles').upsert(updates);
+                if (error) {
+                    console.error("Profile Save Error:", error);
+                    alert('儲存失敗: ' + error.message);
+                    return;
+                }
+
+                // Update Local State
+                state.user.name = name;
+                state.user.email = email;
+                state.user.phone = phone;
+                state.user.avatar = avatarUrl;
+                state.user.isCustomName = true;
+                state.tempAvatarFile = null;
+
+                // Update UI immediately
+                document.getElementById('home-username').innerText = name;
+                document.getElementById('profile-name').innerText = name;
+                document.getElementById('profile-email').innerText = email;
+                document.getElementById('home-avatar').src = avatarUrl;
+                document.getElementById('profile-avatar').src = avatarUrl;
+                document.getElementById('edit-avatar-preview').src = avatarUrl;
+
+                alert('個人資料已更新！'); router.back();
+            },
+
+            savePassword: async () => {
+                const newPwd = document.getElementById('pwd-new').value;
+                const confirmPwd = document.getElementById('pwd-confirm').value;
+
+                if (!newPwd) return alert("請輸入新密碼");
+                if (newPwd !== confirmPwd) return alert("確認密碼不一致");
+
+                console.log("Updating password...");
+                const { data, error } = await sb.auth.updateUser({ password: newPwd });
+
+                if (error) {
+                    console.error("Password Update Error:", error);
+                    alert("密碼修改失敗: " + error.message);
+                } else {
+                    console.log("Password updated:", data);
+                    alert(state.lang === 'zh' ? '密碼修改成功！' : 'Password updated successfully!');
+                    router.back();
+                }
+            },
+
+            submitFeedback: async (e) => {
+                e.preventDefault();
+                if (!state.user.id) { alert("請先登入"); return; }
+
+                const subject = document.getElementById('feedback-subject').value;
+                const content = document.getElementById('feedback-content').value;
+
+                console.log("Submitting feedback:", subject, content);
+
+                const { error } = await sb.from('feedback').insert({
+                    user_id: state.user.id,
+                    topic: subject,
+                    details: content
+                });
+
+                if (error) {
+                    console.error("Feedback error:", error);
+                    alert('提交失敗: ' + error.message);
+                } else {
+                    alert('感謝您的回饋！'); router.back();
+                    // Clear form
+                    document.getElementById('feedback-content').value = '';
+                }
+            },
+
+            setLang: (lang) => {
+                state.lang = lang;
+                ['zh', 'en'].forEach(l => document.getElementById(`lang-check-${l}`).classList.add('hidden'));
+                document.getElementById(`lang-check-${lang}`).classList.remove('hidden');
+                const map = { 'zh': '繁體中文', 'en': 'English' };
+                document.getElementById('current-lang-text').innerText = map[lang];
+                app.updateText(); setTimeout(() => { router.back(); }, 100);
+            }
+        };
+
+        app.init();
+        const setHeight = () => document.documentElement.style.setProperty('--vh', `${window.innerHeight * 0.01}px`);
+        window.addEventListener('resize', setHeight);
+        setHeight();
+    </script>
+</body>
+
+</html>
